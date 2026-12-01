@@ -1,0 +1,170 @@
+<section class="search-page">
+  <div class="search-heading">
+    <p class="eyebrow">Recherche</p>
+    <h1>Résultats de recherche</h1>
+    <p class="search-query">
+      @if (query()) {
+        Pour <strong>« {{ query() }} »</strong>
+      } @else {
+        Utilisez la barre de recherche pour trouver un profil, une playlist ou un morceau.
+      }
+    </p>
+  </div>
+
+  @if (playlistActionError()) {
+    <p class="search-error" role="alert">{{ playlistActionError() }}</p>
+  }
+  @if (playlistActionSuccess()) {
+    <p class="playlist-action-success" role="status">{{ playlistActionSuccess() }}</p>
+  }
+  @if (queueLoading()) {
+    <p class="section-status" role="status">Préparation de la file complète des résultats…</p>
+  }
+  @if (queueError()) {
+    <p class="search-error" role="alert">{{ queueError() }}</p>
+  }
+
+  @if (!query()) {
+    <p class="search-message">Saisissez un terme dans la barre de recherche en haut de la page.</p>
+  } @else {
+    <div class="search-results">
+      <section class="result-section" aria-labelledby="search-profiles-heading">
+        <div class="section-heading">
+          <h2 id="search-profiles-heading">Profils</h2>
+          <span class="result-count">{{ profileTotal() }}</span>
+        </div>
+        @if (profilesLoading()) {
+          <p class="section-status" role="status">Chargement des profils…</p>
+        } @else if (errors().profiles) {
+          <p class="search-error" role="alert">{{ errors().profiles }}</p>
+        } @else {
+          @if (profiles().length) {
+            <div class="profile-results">
+              @for (profile of profiles(); track profile.id) {
+                <button type="button" class="profile-result" (click)="openProfile(profile)">
+                  <span class="profile-avatar"><i class="pi pi-user" aria-hidden="true"></i></span>
+                  <span>{{ profile.name }}</span>
+                  <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+                </button>
+              }
+            </div>
+          } @else {
+            <p class="empty-result">Aucun profil trouvé.</p>
+          }
+        }
+        @if (profilePageCount() > 1) {
+          <nav class="pagination-controls" aria-label="Pagination des profils">
+            <button type="button" aria-label="Page précédente des profils" title="Page précédente" [disabled]="profilePage() <= 1 || profilesLoading()" (click)="loadProfilesPage(profilePage() - 1)">
+              <i class="pi pi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <span>Page {{ profilePage() }} / {{ profilePageCount() }}</span>
+            <button type="button" aria-label="Page suivante des profils" title="Page suivante" [disabled]="profilePage() >= profilePageCount() || profilesLoading()" (click)="loadProfilesPage(profilePage() + 1)">
+              <i class="pi pi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </nav>
+        }
+      </section>
+
+      <section class="result-section" aria-labelledby="search-playlists-heading">
+        <div class="section-heading">
+          <h2 id="search-playlists-heading">Playlists</h2>
+          <span class="result-count">{{ playlistTotal() }}</span>
+        </div>
+        @if (playlistsLoading()) {
+          <p class="section-status" role="status">Chargement des playlists…</p>
+        } @else if (errors().playlists) {
+          <p class="search-error" role="alert">{{ errors().playlists }}</p>
+        } @else {
+          @for (playlist of playlists(); track playlist.id) {
+            <button type="button" class="playlist-result" (click)="openPlaylist(playlist)">
+              <span class="playlist-art" aria-hidden="true"><i class="pi pi-list"></i></span>
+              <span class="playlist-copy">
+                <b>{{ playlist.name }}</b>
+                <small>{{ playlist.ownerName ?? 'Membre privé' }}</small>
+              </span>
+              <span class="playlist-open" aria-hidden="true"><i class="pi pi-arrow-up-right"></i></span>
+            </button>
+          } @empty {
+            <p class="empty-result">Aucune playlist trouvée.</p>
+          }
+        }
+        @if (playlistPageCount() > 1) {
+          <nav class="pagination-controls" aria-label="Pagination des playlists">
+            <button type="button" aria-label="Page précédente des playlists" title="Page précédente" [disabled]="playlistPage() <= 1 || playlistsLoading()" (click)="loadPlaylistsPage(playlistPage() - 1)">
+              <i class="pi pi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <span>Page {{ playlistPage() }} / {{ playlistPageCount() }}</span>
+            <button type="button" aria-label="Page suivante des playlists" title="Page suivante" [disabled]="playlistPage() >= playlistPageCount() || playlistsLoading()" (click)="loadPlaylistsPage(playlistPage() + 1)">
+              <i class="pi pi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </nav>
+        }
+      </section>
+
+      <section class="result-section" aria-labelledby="search-tracks-heading">
+        <div class="section-heading">
+          <h2 id="search-tracks-heading">Morceaux</h2>
+          <span class="result-count">{{ trackTotal() }}</span>
+        </div>
+        @if (tracksLoading()) {
+          <p class="section-status" role="status">Chargement des morceaux…</p>
+        } @else if (errors().tracks) {
+          <p class="search-error" role="alert">{{ errors().tracks }}</p>
+        } @else {
+          @for (track of tracks(); track track.id) {
+            <app-audio-track-row
+              [track]="track"
+              [current]="player.currentAudioTrack()?.id === track.id"
+              [playlists]="myPlaylists()"
+              [canPlayNext]="true"
+              [canAddToQueue]="true"
+              [canAddToPlaylist]="true"
+              [playNextLabel]="playNextLabel()"
+              (play)="playTrack($event)"
+              (playNext)="playNextTrack($event)"
+              (addToQueue)="addTrackToQueue($event)"
+              (addToPlaylist)="addTrackToPlaylist($event.track, $event.playlistId)"
+              (createPlaylist)="startPlaylistCreation($event)"
+            />
+          } @empty {
+            <p class="empty-result">Aucun morceau trouvé.</p>
+          }
+        }
+        @if (trackPageCount() > 1) {
+          <nav class="pagination-controls" aria-label="Pagination des morceaux">
+            <button type="button" aria-label="Page précédente des morceaux" title="Page précédente" [disabled]="trackPage() <= 1 || tracksLoading()" (click)="loadTracksPage(trackPage() - 1)">
+              <i class="pi pi-chevron-left" aria-hidden="true"></i>
+            </button>
+            <span>Page {{ trackPage() }} / {{ trackPageCount() }}</span>
+            <button type="button" aria-label="Page suivante des morceaux" title="Page suivante" [disabled]="trackPage() >= trackPageCount() || tracksLoading()" (click)="loadTracksPage(trackPage() + 1)">
+              <i class="pi pi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </nav>
+        }
+      </section>
+    </div>
+  }
+</section>
+
+@if (creatingPlaylistTrack(); as track) {
+  <div class="playlist-dialog-backdrop" (click)="cancelPlaylistCreation()">
+    <form class="playlist-dialog" (click)="$event.stopPropagation()" (submit)="$event.preventDefault(); createPlaylistWithTrack()">
+      <h2>Nouvelle playlist</h2>
+      <p>« {{ track.title }} » sera ajouté après la création.</p>
+      <label>
+        Nom
+        <input
+          type="text"
+          maxlength="80"
+          required
+          [value]="newPlaylistName()"
+          (input)="newPlaylistName.set($any($event.target).value)"
+        />
+      </label>
+      <div class="playlist-dialog-actions">
+        <button type="submit">Créer et ajouter</button>
+        <button type="button" class="secondary" (click)="cancelPlaylistCreation()">Annuler</button>
+      </div>
+    </form>
+  </div>
+}

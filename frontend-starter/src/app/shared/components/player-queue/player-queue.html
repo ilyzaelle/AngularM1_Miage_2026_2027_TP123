@@ -1,0 +1,75 @@
+<div class="queue-control">
+  <button
+    type="button"
+    class="player-button queue-toggle"
+    [class.active]="isOpen()"
+    [attr.aria-expanded]="isOpen()"
+    aria-controls="player-queue-panel"
+    aria-label="Afficher la file d’attente"
+    title="File d’attente"
+    (click)="toggle()"
+  >
+    <i class="pi pi-list" aria-hidden="true"></i>
+    @if (player.upcomingTracks().length) {
+      <span class="queue-count">{{ player.upcomingTracks().length }}</span>
+    }
+  </button>
+
+  @if (isOpen()) {
+    <section id="player-queue-panel" class="queue-panel" aria-label="File d’attente">
+      <header class="queue-heading">
+        <div>
+          <h2>File d’attente</h2>
+          <small>{{ player.upcomingTracks().length }} morceau(x) à venir</small>
+        </div>
+        <button type="button" class="queue-close" aria-label="Fermer la file d’attente" (click)="toggle()">
+          <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      @if (player.upcomingTracks().length) {
+        <ol
+          class="queue-list"
+          aria-label="Morceaux à venir"
+          (dragover)="allowDrop($event)"
+          (drop)="dropTrack($event)"
+        >
+          @for (track of player.upcomingTracks(); track $index; let index = $index) {
+            @if (dropTargetIndex() === index) {
+              <li class="queue-drop-preview" aria-hidden="true"></li>
+            }
+            <li
+              class="queue-item"
+              [class.dragging]="draggingIndex() === index"
+              draggable="true"
+              (dragstart)="startDrag($event, index)"
+              (dragover)="previewDrop($event, index)"
+              (dragend)="endDrag()"
+            >
+              <span class="queue-grip" aria-hidden="true"><i class="pi pi-bars"></i></span>
+              <button type="button" class="queue-track" (click)="playTrack(track)">
+                <b>{{ track.title }}</b>
+                <small>{{ track.originalName }}</small>
+              </button>
+              <div class="queue-actions" aria-label="Actions sur le morceau">
+                <button
+                  type="button"
+                  class="queue-action remove"
+                  [attr.aria-label]="'Retirer ' + track.title + ' de la file'"
+                  (click)="removeTrack(index)"
+                >
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                </button>
+              </div>
+            </li>
+          }
+          @if (dropTargetIndex() === player.upcomingTracks().length) {
+            <li class="queue-drop-preview" aria-hidden="true"></li>
+          }
+        </ol>
+      } @else {
+        <p class="queue-empty">Aucun morceau à venir.</p>
+      }
+    </section>
+  }
+</div>

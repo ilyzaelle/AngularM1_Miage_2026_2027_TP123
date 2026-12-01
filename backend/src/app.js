@@ -7,11 +7,70 @@ import fsPromises from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { User } from "./models/User.js";
-import { Track } from "./models/Track.js";
+import { AudioTrack } from "./models/AudioTrack.js";
+import { Playlist } from "./models/Playlist.js";
+import {
+  AUDIO_SIMILARITY_THRESHOLD,
+  fingerprintAudioFile,
+  getAudioSimilarityPercent,
+} from "./services/audio-fingerprint.js";
 
 // Les fichiers audio restent sur le disque du serveur dans ce TP.
-// MongoDB ne conserve que leurs métadonnées : titre, nom, taille, etc.
+// MongoDB conserve leurs métadonnées et leur empreinte acoustique.
 const UPLOADS = path.resolve("data/uploads");
+
+function storedAudioPath(storedName) {
+  if (
+    typeof storedName !== "string" ||
+    !storedName ||
+    storedName === "." ||
+    storedName === ".." ||
+    /[\\/]/.test(storedName) ||
+    storedName !== path.basename(storedName)
+  ) {
+    throw new Error("Nom de fichier audio stocké invalide");
+  }
+  return path.join(UPLOADS, storedName);
+}
+
+async function findMatchingAudioTrack(fingerprint) {
+  const tracks = await AudioTrack.find({}).select("+storedName +fingerprint");
+  const fingerprintsByStoredName = new Map();
+  let bestMatch = null;
+  let bestSimilarity = AUDIO_SIMILARITY_THRESHOLD;
+
+  for (const track of tracks) {
+    const storedName = track.storedName;
+    let existingFingerprint = fingerprintsByStoredName.get(storedName);
+
+    if (!existingFingerprint) {
+      if (Array.isArray(track.fingerprint) && track.fingerprint.length) {
+        existingFingerprint = Array.from(track.fingerprint);
+      } else {
+        existingFingerprint = await fingerprintAudioFile(
+          storedAudioPath(storedName),
+          track.mimeType,
+        );
+        await AudioTrack.updateMany(
+          { storedName, fingerprint: { $exists: false } },
+          { $set: { fingerprint: existingFingerprint } },
+        );
+      }
+      fingerprintsByStoredName.set(storedName, existingFingerprint);
+    }
+
+    const similarity = getAudioSimilarityPercent(
+      fingerprint,
+      existingFingerprint,
+    );
+    if (similarity !== null && similarity >= bestSimilarity) {
+      bestMatch = track;
+      bestSimilarity = similarity;
+    }
+  }
+
+  return bestMatch;
+}
 
 try {
   // mkdirSync est utilisé au démarrage : l'application doit disposer de ce
@@ -26,9 +85,75 @@ try {
 // Ce secret reste côté serveur. Il ne doit jamais être copié dans Angular.
 const SECRET = process.env.JWT_SECRET || "tp1-development-secret";
 
-// La taille maximale d'un fichier audio est de 25 Mo. Les fichiers plus gros
+function escapeSearch(query) {
+  return new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+}
+
+async function publicAudioTracksFilter(query = "") {
+  const [publicOwners, publicPlaylistAudioTrackIds] = await Promise.all([
+    User.distinct("_id", { libraryVisibility: "public" }),
+    Playlist.distinct("audioTrackIds", { visibility: "public" }),
+  ]);
+  const sharedAudioTracks = {
+    $or: [
+      { ownerId: { $in: publicOwners } },
+      { _id: { $in: publicPlaylistAudioTrackIds } },
+    ],
+  };
+
+  if (!query) return sharedAudioTracks;
+
+  const expression = escapeSearch(query);
+  return {
+    $and: [
+      sharedAudioTracks,
+      { $or: [{ title: expression }, { originalName: expression }] },
+    ],
+  };
+}
+
+async function isAudioTrackPublic(audioTrack) {
+  const [owner, publicPlaylist] = await Promise.all([
+    User.findById(audioTrack.ownerId).select("libraryVisibility"),
+    Playlist.exists({ visibility: "public", audioTrackIds: audioTrack._id }),
+  ]);
+  return owner?.libraryVisibility === "public" || Boolean(publicPlaylist);
+}
+
+function audioTrackResponse(audioTrack) {
+  return {
+    id: String(audioTrack._id ?? audioTrack.id),
+    title: audioTrack.title,
+    originalName: audioTrack.originalName,
+    mimeType: audioTrack.mimeType,
+    size: audioTrack.size,
+    createdAt: audioTrack.createdAt,
+    updatedAt: audioTrack.updatedAt,
+  };
+}
+
+function playlistResponse(playlist, ownerName = null, hideOwner = false) {
+  const ownerId = playlist.ownerId?._id ?? playlist.ownerId;
+  const audioTrackIds = (playlist.audioTrackIds || [])
+    .filter(Boolean)
+    .map((audioTrack) => String(audioTrack?._id ?? audioTrack));
+  return {
+    id: String(playlist._id ?? playlist.id),
+    ownerId: ownerId ? String(ownerId) : null,
+    ownerName,
+    name: playlist.name,
+    visibility: playlist.visibility,
+    audioTrackIds,
+    audioTrackCount: audioTrackIds.length,
+    createdAt: playlist.createdAt,
+    updatedAt: playlist.updatedAt,
+    ...(hideOwner ? { ownerId: null } : {}),
+  };
+}
+
+// La taille maximale d'un fichier audio est de 50 Mo. Les fichiers plus gros
 // sont refusés par Multer avant d'être écrits sur le disque.
-const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 // Les types MIME autorisés correspondent aux formats demandés dans le sujet.
 const allowed = new Set([
@@ -245,12 +370,88 @@ export function createApp() {
     }
   });
 
-  /** Modifie uniquement le nom de l'utilisateur connecté. */
+  /** Modifie les informations de profil fournies par l'utilisateur connecté. */
   app.put("/api/users/me", auth, async (req, res, next) => {
     try {
+      const updates = {};
+      const body = req.body || {};
+
+      if (Object.hasOwn(body, "name")) {
+        if (typeof body.name !== "string" || body.name.trim().length < 2) {
+          return res.status(400).json({ message: "Nom invalide" });
+        }
+        updates.name = body.name.trim();
+      }
+
+      if (Object.hasOwn(body, "libraryVisibility")) {
+        if (!["private", "public"].includes(body.libraryVisibility)) {
+          return res.status(400).json({ message: "Visibilité de la bibliothèque invalide" });
+        }
+        updates.libraryVisibility = body.libraryVisibility;
+      }
+
+      if (Object.hasOwn(body, "chladniQuality")) {
+        if (!["minimal", "low", "high", "ultra"].includes(body.chladniQuality)) {
+          return res.status(400).json({ message: "Qualité Chladni invalide" });
+        }
+        updates.chladniQuality = body.chladniQuality;
+      }
+
+      if (Object.hasOwn(body, "chladniGrainPreset")) {
+        if (
+          !["kitchen-salt", "fine-sand", "glass-beads", "crushed-salt"].includes(
+            body.chladniGrainPreset,
+          )
+        ) {
+          return res.status(400).json({ message: "Preset de grain Chladni invalide" });
+        }
+        updates.chladniGrainPreset = body.chladniGrainPreset;
+      }
+
+      if (Object.hasOwn(body, "chladniGrainDensity")) {
+        if (
+          !Number.isInteger(body.chladniGrainDensity) ||
+          body.chladniGrainDensity < 1 ||
+          body.chladniGrainDensity > 8
+        ) {
+          return res.status(400).json({ message: "Densité de grain Chladni invalide" });
+        }
+        updates.chladniGrainDensity = body.chladniGrainDensity;
+      }
+
+      if (Object.hasOwn(body, "chladniEquation")) {
+        if (!["quarter", "canvas"].includes(body.chladniEquation)) {
+          return res.status(400).json({ message: "Domaine de l’équation Chladni invalide" });
+        }
+        updates.chladniEquation = body.chladniEquation;
+      }
+
+      if (Object.hasOwn(body, "eqGains")) {
+        if (
+          !Array.isArray(body.eqGains) ||
+          body.eqGains.length !== 10 ||
+          !body.eqGains.every(
+            (gain) =>
+              typeof gain === "number" &&
+              Number.isFinite(gain) &&
+              gain >= -12 &&
+              gain <= 12,
+          )
+        ) {
+          return res.status(400).json({
+            message: "Les gains EQ doivent contenir dix valeurs entre -12 et 12 dB",
+          });
+        }
+        updates.eqGains = body.eqGains;
+      }
+
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ message: "Aucune modification fournie" });
+      }
+
       const user = await User.findByIdAndUpdate(
         req.auth.sub,
-        { $set: { name: req.body?.name } },
+        { $set: updates },
         { new: true, runValidators: true },
       );
 
@@ -259,7 +460,7 @@ export function createApp() {
         return res.status(404).json({ message: "Utilisateur inconnu" });
       }
 
-      console.log(`[user] Nom mis à jour : ${user.id}`);
+      console.log(`[user] Profil mis à jour : ${user.id}`);
       res.json(user.toPublic());
     } catch (error) {
       console.error("[user] Erreur de mise à jour du profil", error);
@@ -267,43 +468,445 @@ export function createApp() {
     }
   });
 
+  /** Recherche uniquement les profils ayant choisi de partager leur bibliothèque. */
+  app.get("/api/users/discover", auth, async (req, res, next) => {
+    try {
+      const query = req.query.q ?? "";
+      if (typeof query !== "string" || query.length > 100) {
+        return res.status(400).json({ message: "Recherche de profil invalide" });
+      }
+
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
+      const filter = { libraryVisibility: "public" };
+      if (query.trim()) filter.name = escapeSearch(query.trim());
+
+      const [users, total] = await Promise.all([
+        User.find(filter)
+          .select("name createdAt libraryVisibility")
+          .sort({ name: 1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .lean(),
+        User.countDocuments(filter),
+      ]);
+
+      res.json({
+        items: users.map((user) => ({
+          id: String(user._id),
+          name: user.name,
+          createdAt: user.createdAt,
+        })),
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
+    } catch (error) {
+      console.error("[users] Erreur de recherche des profils publics", error);
+      next(error);
+    }
+  });
+
+  /** Retourne le profil, la bibliothèque et les playlists d'un membre public. */
+  app.get("/api/users/:id/public", auth, async (req, res, next) => {
+    try {
+      const user = await User.findOne({
+        _id: req.params.id,
+        libraryVisibility: "public",
+      }).select("name createdAt libraryVisibility");
+
+      if (!user) {
+        return res.status(404).json({ message: "Profil public introuvable" });
+      }
+
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
+      const [audioTracks, totalAudioTracks, playlists] = await Promise.all([
+        AudioTrack.find({ ownerId: user.id })
+          .sort({ createdAt: -1, _id: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .select("-storedName")
+          .lean(),
+        AudioTrack.countDocuments({ ownerId: user.id }),
+        Playlist.find({ ownerId: user.id, visibility: "public" })
+          .sort({ updatedAt: -1 })
+          .lean(),
+      ]);
+
+      res.json({
+        user: { id: user.id, name: user.name, createdAt: user.createdAt },
+        audioTracks: {
+          items: audioTracks.map(audioTrackResponse),
+          page,
+          limit,
+          total: totalAudioTracks,
+          pages: Math.max(1, Math.ceil(totalAudioTracks / limit)),
+        },
+        playlists: playlists.map((playlist) =>
+          playlistResponse(playlist, user.name),
+        ),
+      });
+    } catch (error) {
+      console.error("[users] Erreur de lecture d'un profil public", error);
+      next(error);
+    }
+  });
+
+  /** Liste les playlists du membre connecté. */
+  app.get("/api/playlists", auth, async (req, res, next) => {
+    try {
+      const playlists = await Playlist.find({ ownerId: req.auth.sub })
+        .sort({ updatedAt: -1 })
+        .lean();
+      res.json(playlists.map((playlist) => playlistResponse(playlist)));
+    } catch (error) {
+      console.error("[playlists] Erreur de lecture des playlists personnelles", error);
+      next(error);
+    }
+  });
+
+  /** Recherche les playlists publiques; un profil privé reste anonyme. */
+  app.get("/api/playlists/discover", auth, async (req, res, next) => {
+    try {
+      const query = req.query.q ?? "";
+      if (typeof query !== "string" || query.length > 100) {
+        return res.status(400).json({ message: "Recherche de playlist invalide" });
+      }
+
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 10));
+      const filter = { visibility: "public" };
+      if (query.trim()) filter.name = escapeSearch(query.trim());
+
+      const [playlists, total] = await Promise.all([
+        Playlist.find(filter)
+          .populate("ownerId", "name libraryVisibility")
+          .sort({ updatedAt: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit),
+        Playlist.countDocuments(filter),
+      ]);
+
+      res.json({
+        items: playlists.map((playlist) => {
+          const owner = playlist.ownerId;
+          const ownerIsPublic = owner?.libraryVisibility === "public";
+          return playlistResponse(
+            playlist,
+            ownerIsPublic ? owner.name : null,
+            !ownerIsPublic,
+          );
+        }),
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
+    } catch (error) {
+      console.error("[playlists] Erreur de recherche publique", error);
+      next(error);
+    }
+  });
+
+  /** Crée une playlist, éventuellement avec son premier morceau. */
+  app.post("/api/playlists", auth, async (req, res, next) => {
+    try {
+      const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      const visibility = req.body?.visibility ?? "private";
+      if (!name) {
+        return res.status(400).json({ message: "Nom de playlist requis" });
+      }
+      if (!["private", "public"].includes(visibility)) {
+        return res.status(400).json({ message: "Visibilité de playlist invalide" });
+      }
+
+      const audioTrackIds = [];
+      if (req.body?.audioTrackId) {
+        const audioTrack = await AudioTrack.findById(req.body.audioTrackId);
+        if (
+          !audioTrack ||
+          (String(audioTrack.ownerId) !== req.auth.sub && !(await isAudioTrackPublic(audioTrack)))
+        ) {
+          return res.status(404).json({ message: "Piste inaccessible" });
+        }
+        audioTrackIds.push(audioTrack._id);
+      }
+
+      const playlist = await Playlist.create({
+        ownerId: req.auth.sub,
+        name,
+        visibility,
+        audioTrackIds,
+      });
+      res.status(201).json(playlistResponse(playlist));
+    } catch (error) {
+      console.error("[playlists] Erreur de création", error);
+      next(error);
+    }
+  });
+
+  /** Importe une playlist publique comme snapshot et copie les fichiers audio. */
+  app.post("/api/playlists/:id/import", auth, async (req, res, next) => {
+    const copiedPaths = [];
+    const copiedAudioTrackIds = [];
+
+    try {
+      const source = await Playlist.findOne({
+        _id: req.params.id,
+        visibility: "public",
+      }).populate({
+        path: "audioTrackIds",
+        select: "ownerId title originalName mimeType size +storedName",
+      });
+
+      if (!source) {
+        return res.status(404).json({ message: "Playlist publique introuvable" });
+      }
+
+      const sourceAudioTracks = source.audioTrackIds.filter(Boolean);
+      const copiedAudioTracks = [];
+      for (const sourceAudioTrack of sourceAudioTracks) {
+        const storedName =
+          crypto.randomUUID() + path.extname(sourceAudioTrack.originalName).toLowerCase();
+        const sourcePath = path.join(UPLOADS, path.basename(sourceAudioTrack.storedName));
+        const destinationPath = path.join(UPLOADS, storedName);
+        await fsPromises.copyFile(sourcePath, destinationPath);
+        copiedPaths.push(destinationPath);
+
+        const copiedAudioTrack = new AudioTrack({
+          ownerId: req.auth.sub,
+          title: sourceAudioTrack.title,
+          originalName: sourceAudioTrack.originalName,
+          storedName,
+          mimeType: sourceAudioTrack.mimeType,
+          size: sourceAudioTrack.size,
+        });
+        copiedAudioTracks.push(copiedAudioTrack);
+        copiedAudioTrackIds.push(copiedAudioTrack._id);
+      }
+
+      if (copiedAudioTracks.length) {
+        await AudioTrack.insertMany(copiedAudioTracks);
+      }
+
+      const playlistName = `${source.name} (copie)`.slice(0, 80);
+      const importedPlaylist = await Playlist.create({
+        ownerId: req.auth.sub,
+        name: playlistName,
+        visibility: "private",
+        audioTrackIds: copiedAudioTrackIds,
+      });
+
+      res.status(201).json({
+        playlist: playlistResponse(importedPlaylist),
+        audioTracks: copiedAudioTracks.map(audioTrackResponse),
+      });
+    } catch (error) {
+      console.error("[playlists] Erreur d'import/copie", error);
+      if (copiedAudioTrackIds.length) {
+        try {
+          await AudioTrack.deleteMany({ _id: { $in: copiedAudioTrackIds } });
+        } catch (cleanupError) {
+          console.error("[playlists] Nettoyage des métadonnées importées impossible", cleanupError);
+        }
+      }
+      for (const copiedPath of copiedPaths) {
+        try {
+          await fsPromises.unlink(copiedPath);
+        } catch (cleanupError) {
+          console.error(`[playlists] Fichier importé non nettoyé : ${copiedPath}`, cleanupError);
+        }
+      }
+      next(error);
+    }
+  });
+
+  /** Retourne une playlist privée au propriétaire ou une playlist publique à tout membre. */
+  app.get("/api/playlists/:id", auth, async (req, res, next) => {
+    try {
+      const playlist = await Playlist.findById(req.params.id).populate({
+        path: "audioTrackIds",
+        select: "ownerId title originalName mimeType size createdAt updatedAt",
+      });
+      if (
+        !playlist ||
+        (String(playlist.ownerId?._id ?? playlist.ownerId) !== req.auth.sub &&
+          playlist.visibility !== "public")
+      ) {
+        return res.status(404).json({ message: "Playlist introuvable" });
+      }
+
+      const owner = await User.findById(
+        playlist.ownerId?._id ?? playlist.ownerId,
+      ).select("name libraryVisibility");
+      const availableAudioTracks = [];
+      for (const audioTrack of playlist.audioTrackIds.filter(Boolean)) {
+        if (
+          String(audioTrack.ownerId) === req.auth.sub ||
+          (await isAudioTrackPublic(audioTrack))
+        ) {
+          availableAudioTracks.push(audioTrackResponse(audioTrack));
+        }
+      }
+
+      const ownerIsPublic = owner?.libraryVisibility === "public";
+      res.json({
+        ...playlistResponse(
+          playlist,
+          ownerIsPublic ? owner.name : null,
+          !ownerIsPublic && String(playlist.ownerId?._id ?? playlist.ownerId) !== req.auth.sub,
+        ),
+        audioTracks: availableAudioTracks,
+      });
+    } catch (error) {
+      console.error("[playlists] Erreur de lecture", error);
+      next(error);
+    }
+  });
+
+  /** Modifie le nom et/ou la visibilité d'une playlist personnelle. */
+  app.put("/api/playlists/:id", auth, async (req, res, next) => {
+    try {
+      const updates = {};
+      if (Object.hasOwn(req.body || {}, "name")) {
+        if (typeof req.body.name !== "string" || !req.body.name.trim()) {
+          return res.status(400).json({ message: "Nom de playlist invalide" });
+        }
+        updates.name = req.body.name.trim();
+      }
+      if (Object.hasOwn(req.body || {}, "visibility")) {
+        if (!["private", "public"].includes(req.body.visibility)) {
+          return res.status(400).json({ message: "Visibilité de playlist invalide" });
+        }
+        updates.visibility = req.body.visibility;
+      }
+      if (!Object.keys(updates).length) {
+        return res.status(400).json({ message: "Aucune modification fournie" });
+      }
+
+      const playlist = await Playlist.findOneAndUpdate(
+        { _id: req.params.id, ownerId: req.auth.sub },
+        { $set: updates },
+        { new: true, runValidators: true },
+      );
+      if (!playlist) {
+        return res.status(404).json({ message: "Playlist introuvable" });
+      }
+      res.json(playlistResponse(playlist));
+    } catch (error) {
+      console.error("[playlists] Erreur de mise à jour", error);
+      next(error);
+    }
+  });
+
+  /** Supprime une playlist sans toucher aux fichiers de la bibliothèque. */
+  app.delete("/api/playlists/:id", auth, async (req, res, next) => {
+    try {
+      const playlist = await Playlist.findOneAndDelete({
+        _id: req.params.id,
+        ownerId: req.auth.sub,
+      });
+      if (!playlist) {
+        return res.status(404).json({ message: "Playlist introuvable" });
+      }
+      res.status(204).end();
+    } catch (error) {
+      console.error("[playlists] Erreur de suppression", error);
+      next(error);
+    }
+  });
+
+  /** Ajoute une piste possédée ou actuellement partagée à une playlist personnelle. */
+  app.post("/api/playlists/:id/audio-tracks", auth, async (req, res, next) => {
+    try {
+      const audioTrackId = req.body?.audioTrackId;
+      if (!audioTrackId) {
+        return res.status(400).json({ message: "Identifiant de piste requis" });
+      }
+      const playlist = await Playlist.findOne({
+        _id: req.params.id,
+        ownerId: req.auth.sub,
+      });
+      if (!playlist) {
+        return res.status(404).json({ message: "Playlist introuvable" });
+      }
+
+      const audioTrack = await AudioTrack.findById(audioTrackId);
+      if (
+        !audioTrack ||
+        (String(audioTrack.ownerId) !== req.auth.sub && !(await isAudioTrackPublic(audioTrack)))
+      ) {
+        return res.status(404).json({ message: "Piste inaccessible" });
+      }
+      if (!playlist.audioTrackIds.some((id) => String(id) === String(audioTrack._id))) {
+        playlist.audioTrackIds.push(audioTrack._id);
+        await playlist.save();
+      }
+      res.json(playlistResponse(playlist));
+    } catch (error) {
+      console.error("[playlists] Erreur d'ajout de piste", error);
+      next(error);
+    }
+  });
+
+  /** Retire une référence sans supprimer le fichier audio. */
+  app.delete(
+    "/api/playlists/:id/audio-tracks/:audioTrackId",
+    auth,
+    async (req, res, next) => {
+      try {
+        const playlist = await Playlist.findOne({
+          _id: req.params.id,
+          ownerId: req.auth.sub,
+        });
+        if (!playlist) {
+          return res.status(404).json({ message: "Playlist introuvable" });
+        }
+        playlist.audioTrackIds.pull(req.params.audioTrackId);
+        await playlist.save();
+        res.status(204).end();
+      } catch (error) {
+        console.error("[playlists] Erreur de retrait de piste", error);
+        next(error);
+      }
+    },
+  );
+
   /** Retourne une page des pistes appartenant exclusivement à l'utilisateur. */
-  app.get("/api/tracks", auth, async (req, res, next) => {
+  app.get("/api/audio-tracks", auth, async (req, res, next) => {
     try {
       const page = Math.max(1, Number(req.query.page) || 1);
       const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 5));
       const filter = { ownerId: req.auth.sub };
 
-      console.log(`[tracks] Lecture page=${page}, limit=${limit}, user=${req.auth.sub}`);
+      console.log(`[audioTracks] Lecture page=${page}, limit=${limit}, user=${req.auth.sub}`);
 
       // La lecture des pistes et le comptage total sont parallélisés pour réduire la latence.
       // on utilise Promise.all pour exécuter les deux opérations en parallèle. 
-      // Track.find() récupère les pistes de l'utilisateur avec pagination, 
-      // tandis que Track.countDocuments() compte le nombre total de pistes pour cet utilisateur.
+      // AudioTrack.find() récupère les pistes de l'utilisateur avec pagination,
+      // tandis que AudioTrack.countDocuments() compte le nombre total de pistes pour cet utilisateur.
       // Promise.all attend que les deux opérations soient terminées avant de continuer et les résultats
         // sont stockés dans les variables items et total.
       const [items, total] = await Promise.all([
-        Track.find(filter)
-          .sort({ createdAt: -1 })
+        AudioTrack.find(filter)
+          .sort({ createdAt: -1, _id: -1 })
           .skip((page - 1) * limit)
           .limit(limit)
           .select("-storedName")
           .lean(),
-        Track.countDocuments(filter),
+        AudioTrack.countDocuments(filter),
       ]);
 
-      // items.map(track) crée un nouveau tableau publicItems en transformant chaque piste pour inclure 
+      // items.map(audioTrack) crée un nouveau tableau publicItems en transformant chaque piste pour inclure
       // uniquement les champs nécessaires à l'API.
       // L'identifiant MongoDB (_id) est converti en chaîne de caractères (id) pour être plus lisible 
       // côté frontend.
       // Le champ _id (généré par MongoDB) est supprimé pour éviter de l'exposer dans la réponse JSON.
-      const publicItems = items.map((track) => ({
-        ...track,
-        id: String(track._id),
-        _id: undefined,
-      }));
+      const publicItems = items.map(audioTrackResponse);
 
-      console.log(`[tracks] ${publicItems.length} piste(s) envoyée(s) sur ${total}`);
+      console.log(`[audioTracks] ${publicItems.length} piste(s) envoyée(s) sur ${total}`);
 
       // envoi de la réponse JSON avec les pistes publiques, la page actuelle, la limite par page, 
       // le nombre total de pistes et le nombre total de pages.
@@ -315,7 +918,41 @@ export function createApp() {
         pages: Math.max(1, Math.ceil(total / limit)),
       });
     } catch (error) {
-      console.error("[tracks] Erreur de pagination", error);
+      console.error("[audioTracks] Erreur de pagination", error);
+      next(error);
+    }
+  });
+
+  /** Recherche parmi les pistes publiques, triées des plus récentes aux plus anciennes. */
+  app.get("/api/audio-tracks/discover", auth, async (req, res, next) => {
+    try {
+      const query = req.query.q ?? "";
+      if (typeof query !== "string" || query.length > 100) {
+        return res.status(400).json({ message: "Recherche invalide" });
+      }
+
+      const page = Math.max(1, Number(req.query.page) || 1);
+      const limit = Math.min(20, Math.max(1, Number(req.query.limit) || 5));
+      const filter = await publicAudioTracksFilter(query.trim());
+      const [items, total] = await Promise.all([
+        AudioTrack.find(filter)
+          .sort({ createdAt: -1, _id: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .select("-storedName")
+          .lean(),
+        AudioTrack.countDocuments(filter),
+      ]);
+
+      res.json({
+        items: items.map(audioTrackResponse),
+        page,
+        limit,
+        total,
+        pages: Math.max(1, Math.ceil(total / limit)),
+      });
+    } catch (error) {
+      console.error("[audioTracks] Erreur de recherche publique", error);
       next(error);
     }
   });
@@ -328,44 +965,61 @@ export function createApp() {
    * Le middleware auth vérifie le JWT avant d'accepter l'upload.
    * Le middleware upload.single("audio") traite le fichier audio envoyé dans le champ "audio" du formulaire
    * ou de l'appel depuis le frontend avec un objet FormData.
-   * Si le fichier est accepté, il est stocké sur le disque et ses métadonnées sont enregistrées 
-   * dans MongoDB.
+   * Il est d'abord stocké temporairement, puis une empreinte acoustique
+   * détermine s'il faut conserver ce fichier ou réutiliser une source existante.
    */
   app.post(
-    "/api/tracks",
+    "/api/audio-tracks",
     auth,
     upload.single("audio"),
     async (req, res, next) => {
+      let uploadedFileRemoved = false;
       try {
         if (!req.file) {
-          console.warn(`[tracks] Upload sans fichier par ${req.auth.sub}`);
+          console.warn(`[audioTracks] Upload sans fichier par ${req.auth.sub}`);
           return res.status(400).json({ message: "Fichier audio requis" });
         }
 
-        const track = await Track.create({
+        const fingerprint = await fingerprintAudioFile(
+          path.join(UPLOADS, req.file.filename),
+          req.file.mimetype,
+        );
+        const matchingTrack = await findMatchingAudioTrack(fingerprint);
+
+        if (matchingTrack) {
+          await fsPromises.unlink(path.join(UPLOADS, req.file.filename));
+          uploadedFileRemoved = true;
+        }
+
+        const audioTrack = await AudioTrack.create({
           ownerId: req.auth.sub,
           title: req.body.title || req.file.originalname,
           originalName: req.file.originalname,
-          storedName: req.file.filename,
-          mimeType: req.file.mimetype,
-          size: req.file.size,
+          storedName: matchingTrack?.storedName ?? req.file.filename,
+          mimeType: matchingTrack?.mimeType ?? req.file.mimetype,
+          size: matchingTrack?.size ?? req.file.size,
+          fingerprint,
         });
 
-        console.log(`[tracks] Upload enregistré : ${track.id}`);
-        res.status(201).json(track.toPublic());
+        console.log(
+          `[audioTracks] ${matchingTrack ? "Source audio réutilisée" : "Upload enregistré"} : ${audioTrack.id}`,
+        );
+        res
+          .status(matchingTrack ? 200 : 201)
+          .json({ ...audioTrack.toPublic(), reusedExisting: Boolean(matchingTrack) });
       } catch (error) {
-        console.error("[tracks] Erreur après l'enregistrement du fichier", error);
+        console.error("[audioTracks] Erreur après l'enregistrement du fichier", error);
 
-        // Si MongoDB échoue après l'écriture sur disque, on tente de nettoyer
-        // le fichier orphelin. L'erreur de nettoyage est elle aussi loguée.
-        if (req.file) {
+        // Avant la création de la piste, le fichier uploadé peut encore être
+        // orphelin. Une erreur de nettoyage est elle aussi loguée.
+        if (req.file && !uploadedFileRemoved) {
           const uploadedPath = path.join(UPLOADS, req.file.filename);
           try {
             await fsPromises.unlink(uploadedPath);
-            console.log(`[tracks] Fichier temporaire supprimé : ${uploadedPath}`);
+            console.log(`[audioTracks] Fichier temporaire supprimé : ${uploadedPath}`);
           } catch (cleanupError) {
             console.error(
-              `[tracks] Impossible de supprimer le fichier temporaire ${uploadedPath}`,
+              `[audioTracks] Impossible de supprimer le fichier temporaire ${uploadedPath}`,
               cleanupError,
             );
           }
@@ -375,65 +1029,108 @@ export function createApp() {
     },
   );
 
-  /** Envoie le contenu binaire d'une piste après vérification de sa propriété. */
-  app.get("/api/tracks/:id/audio", auth, async (req, res, next) => {
+  /** Met à jour le titre d'une piste appartenant à l'utilisateur authentifié. */
+  app.put("/api/audio-tracks/:id", auth, async (req, res, next) => {
     try {
-      const track = await Track.findOne({
+      const title = String(req.body?.title ?? "").trim();
+      if (!title) {
+        return res.status(400).json({ message: "Titre requis" });
+      }
+
+      const audioTrack = await AudioTrack.findOne({
         _id: req.params.id,
         ownerId: req.auth.sub,
-      }).select("+storedName");
+      });
 
-      if (!track) {
-        console.warn(`[tracks] Audio introuvable ou interdit : ${req.params.id}`);
+      if (!audioTrack) {
+        console.warn(`[audioTracks] Renommage impossible : ${req.params.id}`);
         return res.status(404).json({ message: "Piste inconnue" });
       }
 
-      const audioPath = path.join(UPLOADS, track.storedName);
-      res.type(track.mimeType);
-      // Ce callback permet de loguer le succès ou l'erreur du transfert.
-      res.sendFile(audioPath, (error) => {
-        if (error) {
-          console.error(`[tracks] Erreur d'envoi audio ${track.id}`, error);
-          if (!res.headersSent) next(error);
-          return;
-        }
-        console.log(`[tracks] Audio envoyé : ${track.id}`);
-      });
+      audioTrack.title = title;
+      await audioTrack.save();
+
+      console.log(`[audioTracks] Titre mis à jour : ${audioTrack.id}`);
+      res.json(audioTrack.toPublic());
     } catch (error) {
-      console.error("[tracks] Erreur de préparation du flux audio", error);
+      console.error("[audioTracks] Erreur de renommage", error);
       next(error);
     }
   });
 
-  /** Supprime la métadonnée et le fichier physique correspondant. */
-  app.delete("/api/tracks/:id", auth, async (req, res, next) => {
+  /** Envoie le contenu binaire d'une piste après vérification de sa propriété. */
+  app.get("/api/audio-tracks/:id/audio", auth, async (req, res, next) => {
     try {
-      const track = await Track.findOneAndDelete({
+      const audioTrack = await AudioTrack.findById(req.params.id).select("+storedName");
+
+      if (!audioTrack) {
+        console.warn(`[audioTracks] Audio introuvable ou interdit : ${req.params.id}`);
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+      if (
+        String(audioTrack.ownerId) !== req.auth.sub &&
+        !(await isAudioTrackPublic(audioTrack))
+      ) {
+        console.warn(`[audioTracks] Audio introuvable ou interdit : ${req.params.id}`);
+        return res.status(404).json({ message: "Piste inconnue" });
+      }
+
+      const audioPath = path.join(UPLOADS, audioTrack.storedName);
+      res.type(audioTrack.mimeType);
+      // Ce callback permet de loguer le succès ou l'erreur du transfert.
+      res.sendFile(audioPath, (error) => {
+        if (error) {
+          console.error(`[audioTracks] Erreur d'envoi audio ${audioTrack.id}`, error);
+          if (!res.headersSent) next(error);
+          return;
+        }
+        console.log(`[audioTracks] Audio envoyé : ${audioTrack.id}`);
+      });
+    } catch (error) {
+      console.error("[audioTracks] Erreur de préparation du flux audio", error);
+      next(error);
+    }
+  });
+
+  /** Supprime la piste et son fichier si aucune autre piste ne le référence. */
+  app.delete("/api/audio-tracks/:id", auth, async (req, res, next) => {
+    try {
+      const audioTrack = await AudioTrack.findOneAndDelete({
         _id: req.params.id,
         ownerId: req.auth.sub,
       }).select("+storedName");
 
-      if (!track) {
-        console.warn(`[tracks] Suppression impossible : ${req.params.id}`);
+      if (!audioTrack) {
+        console.warn(`[audioTracks] Suppression impossible : ${req.params.id}`);
         return res.status(404).json({ message: "Piste inconnue" });
       }
 
-      const audioPath = path.join(UPLOADS, track.storedName);
-      try {
-        await fsPromises.unlink(audioPath);
-        console.log(`[tracks] Fichier supprimé : ${audioPath}`);
-      } catch (error) {
-        // L'exception n'est volontairement pas ignorée : l'administrateur doit
-        // voir ce fichier orphelin si sa suppression échoue.
-        console.error(`[tracks] Fichier audio non supprimé : ${audioPath}`, error);
-        return res.status(500).json({
-          message: "Métadonnée supprimée, mais fichier audio non supprimé",
-        });
+      if (!(await AudioTrack.exists({ storedName: audioTrack.storedName }))) {
+        const audioPath = storedAudioPath(audioTrack.storedName);
+        try {
+          await fsPromises.unlink(audioPath);
+          console.log(`[audioTracks] Fichier supprimé : ${audioPath}`);
+        } catch (error) {
+          // L'exception n'est volontairement pas ignorée : l'administrateur doit
+          // voir ce fichier orphelin si sa suppression échoue.
+          console.error(`[audioTracks] Fichier audio non supprimé : ${audioPath}`, error);
+          return res.status(500).json({
+            message: "Métadonnée supprimée, mais fichier audio non supprimé",
+          });
+        }
+      } else {
+        console.log(
+          `[audioTracks] Fichier conservé car il est partagé : ${audioTrack.storedName}`,
+        );
       }
 
+      await Playlist.updateMany(
+        { audioTrackIds: audioTrack._id },
+        { $pull: { audioTrackIds: audioTrack._id } },
+      );
       res.status(204).end();
     } catch (error) {
-      console.error("[tracks] Erreur de suppression", error);
+      console.error("[audioTracks] Erreur de suppression", error);
       next(error);
     }
   });

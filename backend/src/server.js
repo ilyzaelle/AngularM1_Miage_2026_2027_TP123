@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { createApp } from "./app.js";
 import { User } from "./models/User.js";
+import { migrateLegacyAudioTrackReferences } from "./models/Playlist.js";
 
 // Le port et l'URI viennent de l'environnement du backend, jamais d'Angular.
 const port = process.env.PORT || 3000;
@@ -29,6 +30,13 @@ try {
 }
 
 try {
+  await migrateLegacyAudioTrackReferences();
+} catch (error) {
+  console.error("[startup] Migration des références audio impossible", error);
+  throw error;
+}
+
+try {
   // Le compte de démonstration facilite les premiers tests des étudiants.
   const demoEmail = "demo@example.com";
   const demoExists = await User.exists({ email: demoEmail });
@@ -49,7 +57,7 @@ try {
 }
 
 const server = createApp().listen(port, () => {
-  console.log(`Guitar Practice Cloud API: http://localhost:${port}/api/health`);
+  console.log(`ARMONICS API: http://localhost:${port}/api/health`);
 });
 
 // Le callback `error` couvre notamment un port déjà utilisé.

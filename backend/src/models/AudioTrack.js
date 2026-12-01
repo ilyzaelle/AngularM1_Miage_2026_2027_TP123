@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 
 /*
- * Ce schéma conserve les métadonnées d'une piste. Le fichier audio lui-même
+ * Ce schéma conserve les métadonnées d'une piste audio. Le fichier lui-même
  * reste sur le disque ; storedName contient le nom technique utilisé côté
  * serveur et n'est jamais exposé par toPublic().
  */
@@ -18,6 +18,7 @@ const schema = new mongoose.Schema(
     storedName: { type: String, required: true, select: false },
     mimeType: { type: String, required: true },
     size: { type: Number, required: true, min: 0 },
+    fingerprint: { type: [Number], default: undefined, select: false },
   },
   { timestamps: true },
 );
@@ -30,7 +31,7 @@ schema.index({ ownerId: 1, createdAt: -1 });
  * L'identifiant MongoDB devient la propriété simple `id` attendue par Angular.
  */
 schema.methods.toPublic = function () {
-  console.debug(`[track-model] Préparation de la piste publique ${this.id}`);
+  console.debug(`[audio-track-model] Préparation de la piste publique ${this.id}`);
   return {
     id: this.id,
     ownerId: String(this.ownerId),
@@ -42,4 +43,4 @@ schema.methods.toPublic = function () {
   };
 };
 
-export const Track = mongoose.model("Track", schema);
+export const AudioTrack = mongoose.model("AudioTrack", schema, "tracks");

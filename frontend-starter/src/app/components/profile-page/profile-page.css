@@ -1,1 +1,67 @@
-:host { display: block; max-width: 700px; margin: 0 auto; }
+:host { display: block; width: min(100%, 700px); min-width: 0; margin: 0 auto; }
+
+.profile-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.profile-heading h1 {
+  margin: 0;
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.mobile-logout {
+  display: none;
+}
+
+.profile-reload {
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+@media (max-width: 720px) {
+  .mobile-logout {
+    display: inline-flex;
+    align-items: center;
+    color: #ef4444;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .mobile-logout:hover {
+    color: #ef4444;
+    background: rgba(0, 0, 0, 0.24);
+  }
+
+  .mobile-logout,
+  .profile-reload {
+    width: 2.75rem;
+    height: 2.75rem;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .mobile-logout span,
+  .profile-reload span {
+    display: none;
+  }
+
+}
+
+@media (max-width: 600px) {
+  :host {
+    width: calc(100% - 1.5rem);
+  }
+}

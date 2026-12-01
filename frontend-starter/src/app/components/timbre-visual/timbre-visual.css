@@ -1,0 +1,14 @@
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(ellipse at center, rgba(79, 70, 229, 0.24), transparent 70%),
+    linear-gradient(135deg, #24133c, #321064);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

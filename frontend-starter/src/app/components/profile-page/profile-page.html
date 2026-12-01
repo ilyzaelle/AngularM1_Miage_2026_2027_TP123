@@ -1,6 +1,16 @@
 <section class="card">
-  <h1>Mon profil</h1>
-  <button type="button" (click)="load()">Recharger mon profil</button>
+  <div class="profile-heading">
+    <h1>Mon profil</h1>
+    <div class="profile-actions">
+      <button class="profile-reload" type="button" (click)="load()" aria-label="Recharger mon profil" title="Recharger mon profil">
+        <i class="pi pi-refresh" aria-hidden="true"></i>
+      </button>
+      <button class="mobile-logout" type="button" (click)="logout()" aria-label="Se déconnecter" title="Se déconnecter">
+        <i class="pi pi-sign-out" aria-hidden="true"></i>
+        <span>Se déconnecter</span>
+      </button>
+    </div>
+  </div>
 
   @if (error()) {
     <p class="error">{{ error() }}</p>
@@ -19,6 +29,17 @@
       <label>
         Nouveau nom
         <input formControlName="name" />
+      </label>
+
+      <label>
+        Visibilité de ma bibliothèque
+        <select formControlName="libraryVisibility">
+          <option value="private">Privée</option>
+          <option value="public">Publique pour les membres</option>
+        </select>
+        <small>
+          Une playlist publique peut partager certains morceaux même si la bibliothèque est privée.
+        </small>
       </label>
 
       @if (form.controls.name.touched && form.controls.name.invalid) {

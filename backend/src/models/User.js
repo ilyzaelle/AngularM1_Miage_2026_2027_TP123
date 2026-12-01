@@ -17,6 +17,43 @@ const schema = new mongoose.Schema(
     },
     // select:false empêche de renvoyer le hash par défaut dans les requêtes.
     passwordHash: { type: String, required: true, select: false },
+    libraryVisibility: {
+      type: String,
+      enum: ["private", "public"],
+      default: "private",
+      required: true,
+    },
+    chladniQuality: {
+      type: String,
+      enum: ["minimal", "low", "high", "ultra"],
+      default: "high",
+    },
+    chladniGrainPreset: {
+      type: String,
+      enum: ["kitchen-salt", "fine-sand", "glass-beads", "crushed-salt"],
+      default: "kitchen-salt",
+    },
+    chladniGrainDensity: {
+      type: Number,
+      min: 1,
+      max: 8,
+      default: 4,
+    },
+    chladniEquation: {
+      type: String,
+      enum: ["quarter", "canvas"],
+      default: "canvas",
+    },
+    eqGains: {
+      type: [Number],
+      default: () => Array(10).fill(0),
+      validate: {
+        validator: (gains) =>
+          gains.length === 10 &&
+          gains.every((gain) => Number.isFinite(gain) && gain >= -12 && gain <= 12),
+        message: "Les gains EQ doivent contenir dix valeurs entre -12 et 12 dB.",
+      },
+    },
   },
   { timestamps: true },
 );
@@ -55,6 +92,28 @@ schema.methods.toPublic = function () {
     name: this.name,
     email: this.email,
     createdAt: this.createdAt,
+    libraryVisibility: ["private", "public"].includes(this.libraryVisibility)
+      ? this.libraryVisibility
+      : "private",
+    chladniQuality: this.chladniQuality ?? "high",
+    chladniGrainPreset: this.chladniGrainPreset ?? "kitchen-salt",
+    chladniGrainDensity:
+      Number.isInteger(this.chladniGrainDensity) &&
+      this.chladniGrainDensity >= 1 &&
+      this.chladniGrainDensity <= 8
+        ? this.chladniGrainDensity
+        : 4,
+    chladniEquation: ["quarter", "canvas"].includes(this.chladniEquation)
+      ? this.chladniEquation
+      : "canvas",
+    eqGains:
+      Array.isArray(this.eqGains) &&
+      this.eqGains.length === 10 &&
+      this.eqGains.every(
+        (gain) => Number.isFinite(gain) && gain >= -12 && gain <= 12,
+      )
+        ? this.eqGains
+        : Array(10).fill(0),
   };
 };
 

@@ -1,4 +1,4 @@
-# Guitar Practice Cloud
+# ARMONICS
 
 ## Réalisation
 
@@ -6,16 +6,34 @@
 
 ## Présentation
 
-Guitar Practice Cloud est une application web qui permet de gérer et d’écouter
-des pistes audio pour accompagner le travail musical. Un utilisateur peut créer
-un compte, se connecter, modifier son profil et gérer sa bibliothèque de
-morceaux : importer des fichiers audio, les renommer, les écouter ou les
-supprimer.
+ARMONICS est une application web qui permet de gérer, partager et écouter des
+pistes audio pour accompagner le travail musical. Un utilisateur
+peut créer un compte, se connecter, modifier son profil et gérer sa bibliothèque
+de morceaux. La visibilité publique ou privée se règle globalement dans le
+profil ; les playlists ont leur propre visibilité et peuvent réunir plusieurs
+morceaux de la bibliothèque.
+
+Une barre de recherche dans la navigation ouvre une page dédiée où les profils,
+les playlists publiques et les morceaux publics sont regroupés par type. Les
+membres peuvent parcourir chaque groupe avec sa propre pagination, ouvrir les
+pages détaillées d'un profil ou d'une playlist, et revenir sur les 20 dernières
+visites conservées localement. Les membres peuvent aussi découvrir les pistes
+récemment ajoutées.
+Une piste externe peut être ajoutée à une playlist comme référence ; une
+playlist publique peut aussi être importée comme copie indépendante dans la
+bibliothèque de l'utilisateur. Les playlists privées et bibliothèques privées
+restent réservées à leur propriétaire.
 
 Le lecteur propose les commandes de lecture, une playlist et plusieurs
 visualisations audio, notamment le spectre fréquentiel, l’oscilloscope et les
 figures de Chladni. Les préférences de visualisation sont enregistrées avec le
-profil.
+profil. La file d’attente est consultable depuis le lecteur : ses morceaux à
+venir peuvent être réordonnés ou retirés ; le mode aléatoire mélange aussi cet
+ordre à venir. Depuis les résultats de recherche,
+un morceau peut être lu maintenant ou ensuite, ajouté à la file ou ajouté à une
+playlist. La lecture d’un résultat prépare la file à partir de tous les résultats
+de la recherche, sans la limiter à la page affichée. La lecture depuis la
+bibliothèque suit le même principe pour inclure toutes ses pages.
 
 ## Architecture de l’application
 
@@ -25,14 +43,14 @@ Express, reliés par une API REST :
 ```text
 Navigateur
 └── frontend-starter/ — Angular
-    ├── pages : connexion, inscription, profil et bibliothèque audio
-    ├── services : authentification, pistes et lecteur
+    ├── pages : connexion, profil, bibliothèque, playlists et découverte
+    ├── services : authentification, pistes, playlists et lecteur
     └── garde de routes et intercepteur JWT
              │ requêtes HTTP /api
              ▼
 backend/ — Node.js et Express
     ├── API REST, authentification JWT et validation des requêtes
-    ├── modèles Mongoose : utilisateurs et pistes
+    ├── modèles Mongoose : utilisateurs, pistes et playlists
     └── fichiers audio dans data/uploads/
              │ métadonnées
              ▼

@@ -4,15 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { CustomRouteReuseStrategy } from './shared/services/route-reuse-strategy';
 
 describe('CustomRouteReuseStrategy', () => {
-  it('should keep the tracks route alive while the session is active', () => {
+  it('should keep the library route alive while the session is active', () => {
     const auth = { token: () => 'token-123' } as any;
     const strategy = new CustomRouteReuseStrategy(auth);
     const route = {
       routeConfig: {
-        path: 'tracks',
+        path: 'library',
         data: { keepAlive: true },
       },
-      pathFromRoot: [{ url: [{ path: 'tracks' }] }],
+      pathFromRoot: [{ url: [{ path: 'library' }] }],
     } as unknown as ActivatedRouteSnapshot;
 
     expect(strategy.shouldDetach(route)).toBe(true);
@@ -26,10 +26,10 @@ describe('CustomRouteReuseStrategy', () => {
     const strategy = new CustomRouteReuseStrategy(auth);
     const route = {
       routeConfig: {
-        path: 'tracks',
+        path: 'library',
         data: { keepAlive: true },
       },
-      pathFromRoot: [{ url: [{ path: 'tracks' }] }],
+      pathFromRoot: [{ url: [{ path: 'library' }] }],
     } as unknown as ActivatedRouteSnapshot;
 
     expect(strategy.shouldDetach(route)).toBe(false);

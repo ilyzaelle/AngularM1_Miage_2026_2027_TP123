@@ -53,9 +53,9 @@ export class CustomRouteReuseStrategy implements RouteReuseStrategy {
   }
 
   private shouldKeep(route: ActivatedRouteSnapshot): boolean {
-    const isTrackedRoute = route.routeConfig?.path === 'tracks';
+    const isLibraryRoute = route.routeConfig?.path === 'library';
     const keepAlive = route.routeConfig?.data?.['keepAlive'] === true;
-    return isTrackedRoute && keepAlive && !!this.auth.token();
+    return isLibraryRoute && keepAlive && !!this.auth.token();
   }
 
   private getKey(route: ActivatedRouteSnapshot): string {

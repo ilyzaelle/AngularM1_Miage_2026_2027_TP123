@@ -41,7 +41,7 @@ describe('LoginPageComponent', () => {
     expect(component.error()).toBe('Merci de corriger les champs indiqués.');
   });
 
-  it('should call login and navigate to /tracks when form is valid', () => {
+  it('should call login and navigate to /library when form is valid', () => {
     authService.login.mockReturnValue(of({ token: 'jwt-token', user: { id: '1', name: 'Test', email: 'test@example.com' } }));
 
     component.form.patchValue({
@@ -52,6 +52,6 @@ describe('LoginPageComponent', () => {
     component.submit();
 
     expect(authService.login).toHaveBeenCalledWith('test@example.com', 'Demo1234!');
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/tracks');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/library');
   });
 });

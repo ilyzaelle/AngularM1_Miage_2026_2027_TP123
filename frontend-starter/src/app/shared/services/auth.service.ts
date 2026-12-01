@@ -2,7 +2,13 @@ import { inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs';
 import { AuthResponse } from '../models/auth-response.model';
-import { User } from '../models/user.model';
+import {
+  ChladniEquation,
+  ChladniGrainPreset,
+  LibraryVisibility,
+  ChladniQuality,
+  User,
+} from '../models/user.model';
 
 /** Handles authentication and the current user's profile. */
 @Injectable({ providedIn: 'root' })
@@ -35,9 +41,29 @@ export class AuthService {
       .pipe(tap((user) => this.currentUser.set(user)));
   }
 
-  update(name: string) {
+  update(
+    name: string,
+    chladniQuality?: ChladniQuality,
+    chladniGrainPreset?: ChladniGrainPreset,
+    chladniEquation?: ChladniEquation,
+    chladniGrainDensity?: number,
+    libraryVisibility?: LibraryVisibility,
+  ) {
     return this.http
-      .put<User>('/api/users/me', { name })
+      .put<User>('/api/users/me', {
+        name,
+        ...(chladniQuality ? { chladniQuality } : {}),
+        ...(chladniGrainPreset ? { chladniGrainPreset } : {}),
+        ...(chladniEquation ? { chladniEquation } : {}),
+        ...(chladniGrainDensity !== undefined ? { chladniGrainDensity } : {}),
+        ...(libraryVisibility ? { libraryVisibility } : {}),
+      })
+      .pipe(tap((user) => this.currentUser.set(user)));
+  }
+
+  updateEqGains(eqGains: number[]) {
+    return this.http
+      .put<User>('/api/users/me', { eqGains })
       .pipe(tap((user) => this.currentUser.set(user)));
   }
 

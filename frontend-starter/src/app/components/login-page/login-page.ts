@@ -42,7 +42,7 @@ export class LoginPageComponent {
     this.auth.login(sanitizedValues.email, sanitizedValues.password).subscribe({
       next: () => {
         console.debug('[LoginPage] Connexion réussie');
-        void this.router.navigateByUrl('/tracks');
+        void this.router.navigateByUrl('/library');
       },
       error: (error: { error?: { message?: string } }) => {
         console.error('[LoginPage] Échec de connexion', error);

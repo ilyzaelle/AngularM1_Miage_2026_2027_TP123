@@ -1,0 +1,114 @@
+<section class="public-profile-page">
+  @if (history.canGoBack()) {
+    <button type="button" class="back-link" (click)="history.goBack()">
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+      Retour
+    </button>
+  }
+
+  @if (loading() && !profile()) {
+    <p class="page-status" role="status">Chargement du profil…</p>
+  } @else if (error()) {
+    <p class="page-error" role="alert">{{ error() }}</p>
+  } @else if (profile(); as publicProfile) {
+    <header class="profile-heading">
+      <p class="eyebrow">Profil public</p>
+      <h1>{{ publicProfile.user.name }}</h1>
+      <p>{{ publicProfile.audioTracks.total }} morceau(x) partagé(s)</p>
+    </header>
+
+    @if (playlistError()) {
+      <p class="page-error" role="alert">{{ playlistError() }}</p>
+    }
+    @if (status()) {
+      <p class="page-status" role="status">{{ status() }}</p>
+    }
+
+    <section class="profile-section" aria-labelledby="public-playlists-heading">
+      <div class="section-heading">
+        <h2 id="public-playlists-heading">Playlists publiques</h2>
+        <span>{{ publicProfile.playlists.length }}</span>
+      </div>
+      @for (playlist of publicProfile.playlists; track playlist.id) {
+        <button type="button" class="playlist-link" (click)="openPlaylist(playlist)">
+          <span class="playlist-mark"><i class="pi pi-list" aria-hidden="true"></i></span>
+          <span class="playlist-copy">
+            <b>{{ playlist.name }}</b>
+            <small>{{ playlist.audioTrackCount }} morceau(x)</small>
+          </span>
+          <i class="pi pi-arrow-up-right" aria-hidden="true"></i>
+        </button>
+      } @empty {
+        <p class="empty-state">Aucune playlist publique.</p>
+      }
+    </section>
+
+    <section class="profile-section" aria-labelledby="public-tracks-heading">
+      <div class="section-heading">
+        <h2 id="public-tracks-heading">Morceaux partagés</h2>
+        <span>{{ publicProfile.audioTracks.total }}</span>
+      </div>
+      @if (loading()) {
+        <p class="page-status" role="status">Chargement des morceaux…</p>
+      } @else {
+        @for (track of publicProfile.audioTracks.items; track track.id) {
+          <app-audio-track-row
+            [track]="track"
+            [current]="player.currentAudioTrack()?.id === track.id"
+            [playlists]="myPlaylists()"
+            [canAddToPlaylist]="true"
+            (play)="playTrack($event)"
+            (addToPlaylist)="addTrackToPlaylist($event.track, $event.playlistId)"
+            (createPlaylist)="startPlaylistFromTrack($event)"
+          />
+        } @empty {
+          <p class="empty-state">Aucun morceau partagé.</p>
+        }
+      }
+
+      @if (publicProfile.audioTracks.pages > 1) {
+        <nav class="pagination-controls" aria-label="Pagination des morceaux du profil">
+          <button
+            type="button"
+            [disabled]="publicProfile.audioTracks.page <= 1 || loading()"
+            (click)="changeTrackPage(publicProfile.audioTracks.page - 1)"
+            aria-label="Page précédente des morceaux"
+            title="Page précédente"
+          ><i class="pi pi-chevron-left" aria-hidden="true"></i></button>
+          <span>Page {{ publicProfile.audioTracks.page }} / {{ publicProfile.audioTracks.pages }}</span>
+          <button
+            type="button"
+            [disabled]="publicProfile.audioTracks.page >= publicProfile.audioTracks.pages || loading()"
+            (click)="changeTrackPage(publicProfile.audioTracks.page + 1)"
+            aria-label="Page suivante des morceaux"
+            title="Page suivante"
+          ><i class="pi pi-chevron-right" aria-hidden="true"></i></button>
+        </nav>
+      }
+    </section>
+  }
+</section>
+
+@if (creatingPlaylist() && selectedTrack(); as track) {
+  <div class="modal-backdrop" (click)="creatingPlaylist.set(false)">
+    <form class="playlist-dialog" (click)="$event.stopPropagation()" (ngSubmit)="createPlaylist()">
+      <h2>Nouvelle playlist</h2>
+      <p>« {{ track.title }} » sera ajouté après la création.</p>
+      <label>
+        Nom
+        <input [formControl]="playlistName" maxlength="80" required />
+      </label>
+      <label>
+        Visibilité
+        <select [formControl]="playlistVisibility">
+          <option value="private">Privée</option>
+          <option value="public">Publique</option>
+        </select>
+      </label>
+      <div class="form-actions">
+        <button type="submit" [disabled]="!playlistName.value.trim()">Créer et ajouter</button>
+        <button type="button" class="secondary" (click)="creatingPlaylist.set(false)">Annuler</button>
+      </div>
+    </form>
+  </div>
+}

@@ -1,0 +1,15 @@
+<form class="header-search" (submit)="search($event)">
+  <i class="pi pi-search" aria-hidden="true"></i>
+  <label class="visually-hidden" for="global-search-input">
+    Rechercher un profil, une playlist ou un morceau
+  </label>
+  <input
+    id="global-search-input"
+    type="search"
+    maxlength="100"
+    placeholder="Rechercher…"
+    autocomplete="off"
+    [value]="query()"
+    (input)="query.set($any($event.target).value)"
+  />
+</form>

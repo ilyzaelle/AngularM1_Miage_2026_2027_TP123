@@ -1,0 +1,105 @@
+<div
+  class="track-row"
+  [class.is-current]="current()"
+  (click)="requestPlay()"
+>
+  <div class="track-main">
+    @if (editing()) {
+      <span class="track-copy edit-track" (click)="$event.stopPropagation()">
+        <input
+          type="text"
+          [value]="editedTitle()"
+          (input)="editedTitle.set($any($event.target).value); renameError.set('')"
+          (keydown.enter)="saveRename()"
+          (keydown.escape)="cancelRename()"
+          [attr.aria-label]="'Nouveau titre pour ' + track().title"
+        />
+        <span class="edit-actions">
+          <button type="button" class="mini" (click)="saveRename()">OK</button>
+          <button type="button" class="mini secondary" (click)="cancelRename()">Annuler</button>
+        </span>
+        @if (renameError()) {
+          <small class="rename-error" role="alert">{{ renameError() }}</small>
+        }
+      </span>
+    } @else {
+      <span class="track-copy">
+        <b>{{ track().title }}</b>
+        <small>
+          {{ track().originalName }} · {{ formatFileSize(track().size) }}
+          @if (showDate()) {
+            · Ajoutée le {{ track().createdAt | date:'dd/MM/yyyy HH:mm' }}
+          }
+        </small>
+      </span>
+    }
+  </div>
+
+  <div class="track-actions" (click)="$event.stopPropagation()">
+    <button
+      type="button"
+      class="icon-button"
+      [attr.aria-label]="'Options pour ' + track().title"
+      (click)="toggleMenu()"
+    >
+      <i class="pi pi-bars" aria-hidden="true"></i>
+    </button>
+    @if (menuOpen()) {
+      <div class="context-menu" role="menu" aria-label="Options de piste">
+        @if (canPlayNext()) {
+          <button type="button" class="menu-item" (click)="requestPlayNext()">
+            <i class="pi pi-step-forward" aria-hidden="true"></i>
+            <span>{{ playNextLabel() }}</span>
+          </button>
+        }
+        @if (canAddToQueue()) {
+          <button type="button" class="menu-item" (click)="requestAddToQueue()">
+            <i class="pi pi-list" aria-hidden="true"></i>
+            <span>Ajouter à la file</span>
+          </button>
+        }
+        @if (canRename()) {
+          <button type="button" class="menu-item" (click)="startRename()">
+            <i class="pi pi-pencil" aria-hidden="true"></i>
+            <span>Renommer</span>
+          </button>
+        }
+        @if (canAddToPlaylist()) {
+          <button
+            type="button"
+            class="menu-item"
+            (click)="addingToPlaylist.set(!addingToPlaylist())"
+          >
+            <i class="pi pi-plus" aria-hidden="true"></i>
+            <span>Ajouter à une playlist</span>
+          </button>
+          @if (addingToPlaylist()) {
+            <div class="playlist-submenu" role="group" aria-label="Choisir une playlist">
+              @for (playlist of playlists(); track playlist.id) {
+                <button type="button" class="menu-item" (click)="selectPlaylist(playlist.id)">
+                  {{ playlist.name }}
+                </button>
+              }
+              <button type="button" class="menu-item" (click)="createPlaylistForTrack()">
+                <i class="pi pi-plus" aria-hidden="true"></i>
+                <span>Nouvelle playlist</span>
+              </button>
+            </div>
+          }
+        }
+        @if (canRemove()) {
+          <button type="button" class="menu-item danger" (click)="remove.emit(track()); menuOpen.set(false)">
+            <i class="pi pi-trash" aria-hidden="true"></i>
+            <span>Retirer de la playlist</span>
+          </button>
+        }
+        @if (canDelete()) {
+          <button type="button" class="menu-item danger" (click)="delete.emit(track()); menuOpen.set(false)">
+            <i class="pi pi-trash" aria-hidden="true"></i>
+            <span>Supprimer</span>
+          </button>
+        }
+      </div>
+    }
+  </div>
+</div>

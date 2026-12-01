@@ -1,0 +1,221 @@
+.public-profile-page {
+  width: min(100% - 2rem, 58rem);
+  margin: 0 auto;
+  padding: 1.25rem 0 2.5rem;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 1rem;
+  padding: 0.35rem 0;
+  border: 0;
+  background: transparent;
+  color: #6d28d9;
+  font: inherit;
+  cursor: pointer;
+}
+
+.back-link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.profile-heading {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #e7dcf6;
+}
+
+.eyebrow {
+  margin: 0 0 0.25rem;
+  color: #6d28d9;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.profile-heading h1 {
+  margin: 0;
+  color: #321064;
+}
+
+.profile-heading > p:last-child {
+  margin: 0.35rem 0 0;
+  color: #6b5b80;
+}
+
+.profile-section {
+  padding: 1rem 0;
+  border-bottom: 1px solid #e7dcf6;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.section-heading h2 {
+  margin: 0;
+  color: #321064;
+  font-size: 1.1rem;
+}
+
+.section-heading > span {
+  color: #6b5b80;
+  font-size: 0.85rem;
+}
+
+.playlist-link {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border: 0;
+  border-bottom: 1px solid #f0ebf7;
+  background: transparent;
+  color: #321064;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.playlist-mark {
+  display: grid;
+  flex: 0 0 2.3rem;
+  width: 2.3rem;
+  height: 2.3rem;
+  place-items: center;
+  border-radius: 0.6rem;
+  background: #e9e6ff;
+  color: #5b4acb;
+}
+
+.playlist-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.playlist-copy small,
+.empty-state {
+  color: #6b5b80;
+}
+
+.playlist-link:hover {
+  color: #6d28d9;
+}
+
+.page-status {
+  color: #6b5b80;
+}
+
+.page-error {
+  color: #b91c1c;
+}
+
+.empty-state {
+  margin: 0.5rem 0;
+}
+
+.pagination-controls,
+.form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.65rem;
+}
+
+.pagination-controls span {
+  color: #6b5b80;
+  font-size: 0.85rem;
+}
+
+.pagination-controls button,
+.form-actions button {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #d8c8ed;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #4c1d95;
+  font: inherit;
+}
+
+.pagination-controls button {
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(25, 12, 45, 0.6);
+}
+
+.playlist-dialog {
+  width: min(100%, 28rem);
+  padding: 1.5rem;
+  border: 1px solid #e7dcf6;
+  border-radius: 1rem;
+  background: #fff;
+  color: #271745;
+}
+
+.playlist-dialog h2 {
+  margin-top: 0;
+}
+
+.playlist-dialog label {
+  display: grid;
+  gap: 0.4rem;
+  margin: 1rem 0;
+}
+
+.playlist-dialog input,
+.playlist-dialog select {
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid #d8c8ed;
+  border-radius: 0.5rem;
+  background: #fff;
+  font: inherit;
+}
+
+.form-actions button[type='submit'] {
+  background: #6d28d9;
+  color: #fff;
+}
+
+.form-actions .secondary {
+  background: transparent;
+  color: #4c1d95;
+}
+
+@media (max-width: 600px) {
+  .public-profile-page {
+    width: calc(100% - 1.5rem);
+    padding-top: 1rem;
+  }
+
+  .section-heading,
+  .pagination-controls,
+  .form-actions {
+    flex-wrap: wrap;
+  }
+}

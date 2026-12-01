@@ -1,0 +1,135 @@
+:host {
+  display: block;
+}
+
+.track-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  cursor: pointer;
+  border-bottom: 1px solid #f4effb;
+  transition: background-color 0.2s ease;
+}
+
+.track-row:hover,
+.track-row.is-current {
+  background: #faf7ff;
+}
+
+.track-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.track-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 0;
+  min-width: 0;
+  text-align: left;
+}
+
+.track-copy small {
+  display: block;
+  margin-top: 0.2rem;
+  color: #6b5b80;
+}
+
+.track-actions {
+  position: relative;
+}
+
+.icon-button,
+.menu-item,
+.mini {
+  border: 1px solid #d8c8ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #321064;
+  cursor: pointer;
+}
+
+.icon-button {
+  display: inline-flex;
+  width: 2.4rem;
+  height: 2.4rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.context-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  min-width: 11rem;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  border: 1px solid #e7dcf6;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(35, 18, 60, 0.12);
+}
+
+.menu-item,
+.mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+  text-align: left;
+}
+
+.playlist-submenu {
+  display: flex;
+  max-height: 12rem;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow: auto;
+  padding: 0.4rem 0 0.4rem 0.5rem;
+  border-left: 2px solid #e7dcf6;
+}
+
+.menu-item.danger {
+  border-color: #fecaca;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.edit-track input {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #d8c8ed;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.edit-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.mini.secondary {
+  color: #6b5b80;
+}
+
+.rename-error {
+  color: #b91c1c;
+}
+
+@media (max-width: 600px) {
+  .track-row {
+    gap: 1rem;
+  }
+}

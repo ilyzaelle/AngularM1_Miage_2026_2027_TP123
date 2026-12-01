@@ -1,0 +1,104 @@
+<section class="public-playlist-page">
+  @if (history.canGoBack()) {
+    <button type="button" class="back-link" (click)="history.goBack()">
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+      Retour
+    </button>
+  }
+
+  @if (loading() && !playlist()) {
+    <p class="page-status" role="status">Chargement de la playlist…</p>
+  } @else if (error() && !playlist()) {
+    <p class="page-error" role="alert">{{ error() }}</p>
+  } @else if (playlist(); as currentPlaylist) {
+    <header class="playlist-heading">
+      <span class="playlist-art" aria-hidden="true"><i class="pi pi-list"></i></span>
+      <div class="playlist-copy">
+        <p class="eyebrow">Playlist {{ currentPlaylist.visibility === 'public' ? 'publique' : 'privée' }}</p>
+        <h1>{{ currentPlaylist.name }}</h1>
+        <p class="playlist-meta">
+          {{ currentPlaylist.audioTrackCount }} morceau(x)
+          @if (currentPlaylist.ownerName) {
+            · par
+            @if (currentPlaylist.ownerId) {
+              <button type="button" class="owner-link" (click)="openOwnerProfile(currentPlaylist)">
+                {{ currentPlaylist.ownerName }}
+              </button>
+            } @else {
+              {{ currentPlaylist.ownerName }}
+            }
+          }
+        </p>
+      </div>
+    </header>
+
+    @if (error()) {
+      <p class="page-error" role="alert">{{ error() }}</p>
+    }
+    @if (status()) {
+      <p class="page-status" role="status">{{ status() }}</p>
+    }
+
+    <div class="playlist-actions">
+      <button type="button" (click)="playPlaylist()" [disabled]="!currentPlaylist.audioTracks.length">
+        <i class="pi pi-play" aria-hidden="true"></i>
+        Lire
+      </button>
+      <button
+        type="button"
+        class="secondary"
+        (click)="playPlaylist(true)"
+        [disabled]="!currentPlaylist.audioTracks.length"
+      >
+        <i class="pi pi-shuffle" aria-hidden="true"></i>
+        Aléatoire
+      </button>
+      @if (!isMine(currentPlaylist)) {
+        <button type="button" class="secondary import-button" (click)="importPlaylist(currentPlaylist)">
+          <i class="pi pi-download" aria-hidden="true"></i>
+          Importer
+        </button>
+      }
+    </div>
+
+    <section class="playlist-tracks" aria-label="Morceaux de la playlist">
+      @for (track of currentPlaylist.audioTracks; track track.id) {
+        <app-audio-track-row
+          [track]="track"
+          [current]="player.currentAudioTrack()?.id === track.id"
+          [playlists]="myPlaylists()"
+          [canAddToPlaylist]="true"
+          (play)="playTrack($event)"
+          (addToPlaylist)="addTrackToPlaylist($event.track, $event.playlistId)"
+          (createPlaylist)="startPlaylistFromTrack($event)"
+        />
+      } @empty {
+        <p class="empty-state">Cette playlist ne contient aucun morceau accessible.</p>
+      }
+    </section>
+  }
+</section>
+
+@if (creatingPlaylist() && selectedTrack(); as track) {
+  <div class="modal-backdrop" (click)="creatingPlaylist.set(false)">
+    <form class="playlist-dialog" (click)="$event.stopPropagation()" (ngSubmit)="createPlaylist()">
+      <h2>Nouvelle playlist</h2>
+      <p>« {{ track.title }} » sera ajouté après la création.</p>
+      <label>
+        Nom
+        <input [formControl]="playlistName" maxlength="80" required />
+      </label>
+      <label>
+        Visibilité
+        <select [formControl]="playlistVisibility">
+          <option value="private">Privée</option>
+          <option value="public">Publique</option>
+        </select>
+      </label>
+      <div class="form-actions">
+        <button type="submit" [disabled]="!playlistName.value.trim()">Créer et ajouter</button>
+        <button type="button" class="secondary" (click)="creatingPlaylist.set(false)">Annuler</button>
+      </div>
+    </form>
+  </div>
+}

@@ -5,7 +5,7 @@ Cette partie est réalisée une fois par binôme. Ne copiez jamais l'URI dans An
 ## 1. Créer le cluster
 
 1. Créez un compte sur MongoDB Atlas (https://www.mongodb.com/  )
-2. Créez un projet nommé `Guitar Practice Cloud`. Il se peut que vous deviez d'abord créer une organisation puis un projet dans l'organisation.
+2. Créez un projet nommé `ARMONICS`. Il se peut que vous deviez d'abord créer une organisation puis un projet dans l'organisation.
 3. Déployez un cluster gratuit.
 4. Attendez que son état permette la connexion.
 

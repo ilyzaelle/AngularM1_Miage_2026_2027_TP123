@@ -1,0 +1,153 @@
+<section>
+  <app-page-heading
+    firstLine="MA BIBLIOTHÈQUE"
+    secondLine="Bibliothèque"
+    thirdLine="Importez, retrouvez et écoutez vos morceaux de travail."
+  />
+
+  <div class="grid">
+    <article class="card">
+      <h2>Importer</h2>
+
+      @if (error()) {
+        <p class="alert">{{ error() }}</p>
+      }
+
+      @if (success()) {
+        <p class="success">{{ success() }}</p>
+      }
+
+      @if (playlistError()) {
+        <p class="alert" role="alert">{{ playlistError() }}</p>
+      }
+
+      @if (playlistSuccess()) {
+        <p class="success" role="status">{{ playlistSuccess() }}</p>
+      }
+
+      @if (uploading()) {
+        <p class="progress">Upload en cours : {{ uploadProgress() }}%</p>
+      }
+
+      <label>Titre<input [formControl]="title" [disabled]="uploading()" /></label>
+      <label>Fichier audio<input #fileInput type="file" accept="audio/*" (change)="choose($event)" [disabled]="uploading()" /></label>
+      <button type="button" (click)="upload(fileInput)" [disabled]="!file || uploading()">Envoyer</button>
+    </article>
+
+    <article class="card">
+      <div class="row">
+        <h2>Mes pistes</h2>
+        <button type="button" class="icon-action-button" (click)="load()" aria-label="Actualiser mes pistes" title="Actualiser mes pistes">
+          <i class="pi pi-refresh" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      @if (loading()) {
+        <p>Chargement…</p>
+      }
+      @if (queueLoading()) {
+        <p role="status">Préparation de la file complète des morceaux…</p>
+      }
+
+      @if (!loading()) {
+        @for (track of audioTracks(); track track.id) {
+          <app-audio-track-row
+            [track]="track"
+            [current]="player.currentAudioTrack()?.id === track.id"
+            [playlists]="playlists()"
+            [canRename]="true"
+            [canDelete]="true"
+            [canAddToPlaylist]="true"
+            (play)="play($event)"
+            (rename)="saveTrackTitle($event)"
+            (delete)="deleteAudioTrack($event.id)"
+            (addToPlaylist)="addToPlaylist($event.track, $event.playlistId)"
+            (createPlaylist)="startPlaylistFromAudioTrack($event)"
+          />
+        } @empty {
+          <p>Aucune piste.</p>
+        }
+      }
+
+      <div class="pager">
+        <button type="button" class="icon-action-button" (click)="go(page() - 1)" [disabled]="page() === 1" aria-label="Page précédente de mes pistes" title="Page précédente">
+          <i class="pi pi-chevron-left" aria-hidden="true"></i>
+        </button>
+        <span>Page {{ page() }} / {{ pages() }}</span>
+        <button type="button" class="icon-action-button" (click)="go(page() + 1)" [disabled]="page() === pages()" aria-label="Page suivante de mes pistes" title="Page suivante">
+          <i class="pi pi-chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </article>
+  </div>
+
+  <article class="card discovery-card">
+    <div class="row">
+      <div>
+        <h2>Découvrir</h2>
+        <p>Les pistes publiques récemment ajoutées par les membres.</p>
+      </div>
+    </div>
+
+    @if (discoveryError()) {
+      <p class="alert" role="alert">{{ discoveryError() }}</p>
+    }
+
+    @if (discoveryLoading()) {
+      <p>Chargement des pistes publiques…</p>
+    } @else {
+      @for (track of discoveryAudioTracks(); track track.id) {
+        <app-audio-track-row
+          [track]="track"
+          [current]="player.currentAudioTrack()?.id === track.id"
+          [playlists]="playlists()"
+          [showDate]="true"
+          [canAddToPlaylist]="true"
+          (play)="playDiscovery($event)"
+          (addToPlaylist)="addToPlaylist($event.track, $event.playlistId)"
+          (createPlaylist)="startPlaylistFromAudioTrack($event)"
+        />
+      } @empty {
+        <p>Aucune piste publique trouvée.</p>
+      }
+    }
+
+    <div class="pager">
+      <button type="button" class="icon-action-button" (click)="goDiscovery(discoveryPage() - 1)" [disabled]="discoveryPage() === 1" aria-label="Page précédente des pistes à découvrir" title="Page précédente">
+        <i class="pi pi-chevron-left" aria-hidden="true"></i>
+      </button>
+      <span>Page {{ discoveryPage() }} / {{ discoveryPages() }}</span>
+      <button type="button" class="icon-action-button" (click)="goDiscovery(discoveryPage() + 1)" [disabled]="discoveryPage() === discoveryPages()" aria-label="Page suivante des pistes à découvrir" title="Page suivante">
+        <i class="pi pi-chevron-right" aria-hidden="true"></i>
+      </button>
+    </div>
+  </article>
+
+  @if (createPlaylistAudioTrack(); as track) {
+    <div class="playlist-modal-backdrop" (click)="cancelPlaylistCreation()">
+      <form class="playlist-modal" (click)="stopPropagation($event)" (ngSubmit)="createPlaylistWithAudioTrack()">
+        <h2>Nouvelle playlist</h2>
+        <p>« {{ track.title }} » sera ajouté après la création.</p>
+        @if (playlistError()) {
+          <p class="alert" role="alert">{{ playlistError() }}</p>
+        }
+        <label>
+          Nom
+          <input [formControl]="newPlaylistName" maxlength="80" required />
+        </label>
+        <label>
+          Visibilité
+          <select [formControl]="newPlaylistVisibility">
+            <option value="private">Privée</option>
+            <option value="public">Publique</option>
+          </select>
+        </label>
+        <div class="row">
+          <button type="submit">Créer et ajouter le morceau</button>
+          <button type="button" class="secondary" (click)="cancelPlaylistCreation()">Annuler</button>
+        </div>
+      </form>
+    </div>
+  }
+
+</section>

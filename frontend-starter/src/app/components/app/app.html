@@ -1,23 +1,55 @@
 <header class="topbar">
-  <div class="brand">
-    <b>Guitar Practice Cloud</b>
-    <small>Le cloud qui manque à votre ampli</small>
+  <div class="brand-group">
+    <a class="brand" routerLink="/library" aria-label="Aller à la bibliothèque">
+      <img src="/armonics-logo.png" alt="ARMONICS" />
+    </a>
+    @if (auth.token()) {
+      <app-global-search />
+    }
   </div>
 
   <nav class="main-nav" aria-label="Navigation principale">
     @if (auth.token()) {
       <div class="nav-actions">
-        <a class="nav-link" routerLink="/tracks" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Backing tracks</a>
-        <a class="nav-link" routerLink="/profile" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">{{ profileLabel() }}</a>
+        <a class="nav-link" routerLink="/library" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" aria-label="Bibliothèque" title="Bibliothèque">
+          <i class="pi pi-book" aria-hidden="true"></i>
+          <span>Bibliothèque</span>
+        </a>
+        <a class="nav-link" routerLink="/playlists" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" aria-label="Playlists" title="Playlists">
+          <i class="pi pi-list" aria-hidden="true"></i>
+          <span>Playlists</span>
+        </a>
+        <a class="nav-link" routerLink="/profile" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" [attr.aria-label]="profileLabel()" [attr.title]="profileLabel()">
+          <i class="pi pi-user" aria-hidden="true"></i>
+          <span>{{ profileLabel() }}</span>
+        </a>
       </div>
+
+      @if (navigationHistory.canGoBack()) {
+        <button
+          class="history-back-button"
+          type="button"
+          (click)="navigationHistory.goBack()"
+          aria-label="Retour à la page précédente"
+          title="Retour à la page précédente"
+        >
+          <i class="pi pi-arrow-left" aria-hidden="true"></i>
+        </button>
+      }
 
       <button class="logout-button" type="button" (click)="logout()" aria-label="Se déconnecter" title="Se déconnecter">
         <i class="pi pi-sign-out" aria-hidden="true"></i>
       </button>
     } @else {
       <div class="nav-actions auth-actions">
-        <a class="nav-link" routerLink="/login" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Connexion</a>
-        <a class="nav-link" routerLink="/register" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Inscription</a>
+        <a class="nav-link" routerLink="/login" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" aria-label="Connexion" title="Connexion">
+          <i class="pi pi-sign-in" aria-hidden="true"></i>
+          <span>Connexion</span>
+        </a>
+        <a class="nav-link" routerLink="/register" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" aria-label="Inscription" title="Inscription">
+          <i class="pi pi-user-plus" aria-hidden="true"></i>
+          <span>Inscription</span>
+        </a>
       </div>
     }
   </nav>
@@ -34,8 +66,8 @@
         <i class="pi pi-music"></i>
       </div>
       <div class="player-meta">
-        <strong class="meta-title" [class.marquee]="titleOverflow()"><span #metaTitle>{{ player.currentTrack()?.title }}</span></strong>
-        <small class="meta-subtitle" [class.marquee]="subtitleOverflow()"><span #metaSubtitle>{{ player.currentTrack()?.originalName }}</span></small>
+        <strong class="meta-title" [class.marquee]="titleOverflow()"><span #metaTitle>{{ player.currentAudioTrack()?.title }}</span></strong>
+        <small class="meta-subtitle" [class.marquee]="subtitleOverflow()"><span #metaSubtitle>{{ player.currentAudioTrack()?.originalName }}</span></small>
       </div>
     </div>
 
@@ -44,13 +76,13 @@
         <button type="button" class="player-button" (click)="toggleShuffle()" [class.active]="player.isShuffle()" aria-label="Lecture aléatoire">
           <i class="pi pi-sort-alt" aria-hidden="true"></i>
         </button>
-        <button type="button" class="player-button" (click)="previousTrack()" aria-label="Piste précédente">
+        <button type="button" class="player-button" (click)="previousAudioTrack()" aria-label="Piste précédente">
           <i class="pi pi-step-backward" aria-hidden="true"></i>
         </button>
         <button type="button" class="player-button primary" (click)="togglePlayback()" aria-label="Lecture ou pause">
           <i class="pi" [class.pi-play]="!player.isPlaying()" [class.pi-pause]="player.isPlaying()" aria-hidden="true"></i>
         </button>
-        <button type="button" class="player-button" (click)="nextTrack()" aria-label="Piste suivante">
+        <button type="button" class="player-button" (click)="nextAudioTrack()" aria-label="Piste suivante">
           <i class="pi pi-step-forward" aria-hidden="true"></i>
         </button>
         <button type="button" class="player-button" (click)="toggleLoop()" [class.active]="player.isLoop()" aria-label="Lecture en boucle">
@@ -74,19 +106,22 @@
     </div>
 
     <div class="player-right">
-      <div class="volume-wrap">
-        <i class="pi pi-volume-up" aria-hidden="true"></i>
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.01"
-          [value]="player.volume()"
-          [style.--percent]="sliderPercent(player.volume(), 1) + '%'"
-          (input)="onVolumeChange($any($event.target).valueAsNumber)"
-          aria-label="Volume"
-        />
-      </div>
+      <app-player-queue />
+      @if (!isMobile()) {
+        <div class="volume-wrap">
+          <i class="pi pi-volume-up" aria-hidden="true"></i>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            [value]="player.volume()"
+            [style.--percent]="sliderPercent(player.volume(), 1) + '%'"
+            (input)="onVolumeChange($any($event.target).valueAsNumber)"
+            aria-label="Volume"
+          />
+        </div>
+      }
 
       <button type="button" class="player-button" (click)="toggleFullscreen()" aria-label="Plein écran">
         <i class="pi pi-window-maximize" aria-hidden="true"></i>
@@ -95,20 +130,147 @@
   </footer>
 }
 
-@if (player.isFullscreen() && player.currentTrack()) {
+@if (player.isFullscreen() && player.currentAudioTrack()) {
   <div class="fullscreen-overlay" (click)="closeFullscreen()">
     <div class="fullscreen-panel" (click)="$event.stopPropagation()">
       <button type="button" class="close-fullscreen" (click)="closeFullscreen()" aria-label="Fermer le plein écran">
         <i class="pi pi-times" aria-hidden="true"></i>
       </button>
 
-      <div class="fullscreen-art" aria-hidden="true">
-        <i class="pi pi-music"></i>
+      <div class="chladni-settings">
+        <div class="fullscreen-art-stage">
+          @if (player.visualizationMode() === 'chladni') {
+            @if (player.audioAnalyser(); as analyser) {
+              <app-chladni-visual
+                [analyser]="analyser"
+                [quality]="auth.currentUser()?.chladniQuality ?? 'high'"
+                [grainPreset]="auth.currentUser()?.chladniGrainPreset ?? 'kitchen-salt'"
+                [grainDensity]="auth.currentUser()?.chladniGrainDensity ?? 4"
+                [equation]="auth.currentUser()?.chladniEquation ?? 'canvas'"
+              />
+            }
+          } @else if (player.visualizationMode() === 'timbre') {
+            @if (player.audioAnalyser(); as analyser) {
+              <app-timbre-visual [analyser]="analyser" />
+            }
+          } @else if (player.visualizationMode() === 'oscilloscope') {
+            @if (player.audioAnalyser(); as analyser) {
+              <app-oscilloscope-visual [analyser]="analyser" />
+            }
+          } @else {
+            <div class="fullscreen-art" aria-hidden="true">
+              <i class="pi pi-music"></i>
+            </div>
+          }
+        </div>
+        <button
+          type="button"
+          class="player-button chladni-toggle"
+          [class.active]="player.visualizationMode() !== 'cover'"
+          [attr.aria-expanded]="visualizationMenuOpen()"
+          aria-haspopup="true"
+          aria-label="Choisir le mode de visualisation"
+          title="Choisir le mode de visualisation"
+          [disabled]="visualizationLoading()"
+          (click)="toggleVisualizationMenu()"
+        >
+          <i class="pi pi-wave-pulse" aria-hidden="true"></i>
+        </button>
+
+        <div class="chladni-menu" [class.open]="visualizationMenuOpen()" role="group" aria-label="Modes de visualisation">
+          <div class="visualization-options" role="group" aria-label="Mode de visualisation">
+            <button
+              type="button"
+              [attr.aria-pressed]="player.visualizationMode() === 'cover'"
+              [class.selected]="player.visualizationMode() === 'cover'"
+              [disabled]="visualizationLoading()"
+              (click)="selectVisualizationMode('cover')"
+            >Pochette</button>
+            <button
+              type="button"
+              [attr.aria-pressed]="player.visualizationMode() === 'chladni'"
+              [class.selected]="player.visualizationMode() === 'chladni'"
+              [disabled]="visualizationLoading() || !auth.currentUser()"
+              (click)="selectVisualizationMode('chladni')"
+            >Chladni</button>
+            <button
+              type="button"
+              [attr.aria-pressed]="player.visualizationMode() === 'timbre'"
+              [class.selected]="player.visualizationMode() === 'timbre'"
+              [disabled]="visualizationLoading()"
+              (click)="selectVisualizationMode('timbre')"
+            >Spectre</button>
+            <button
+              type="button"
+              [attr.aria-pressed]="player.visualizationMode() === 'oscilloscope'"
+              [class.selected]="player.visualizationMode() === 'oscilloscope'"
+              [disabled]="visualizationLoading()"
+              (click)="selectVisualizationMode('oscilloscope')"
+            >Oscilloscope</button>
+          </div>
+
+          @if (player.visualizationMode() === 'chladni') {
+            <label class="chladni-setting">
+              <span>Qualité <b>{{ chladniQualityLabel() }}</b></span>
+              <div class="chladni-range" [style.--range-progress]="chladniQualityProgress()">
+                <input
+                  type="range"
+                  min="0"
+                  max="3"
+                  step="1"
+                  [value]="chladniQualityIndex()"
+                  [disabled]="chladniSettingsSaving()"
+                  (change)="onChladniQualityChange($event)"
+                  aria-label="Qualité de la simulation Chladni"
+                />
+              </div>
+              <span class="chladni-range-labels"><small>Minimal</small><small>Ultra</small></span>
+            </label>
+
+            <label class="chladni-setting">
+              <span class="chladni-setting-heading">
+                <span>Densité des grains</span>
+                <b>{{ chladniGrainDensity() }}/8</b>
+              </span>
+              <div class="chladni-range" [style.--range-progress]="chladniGrainDensityProgress()">
+                <input
+                  type="range"
+                  min="1"
+                  max="8"
+                  step="1"
+                  [value]="chladniGrainDensity()"
+                  [disabled]="chladniSettingsSaving()"
+                  (change)="onChladniGrainDensityChange($event)"
+                  aria-label="Densité des grains"
+                />
+              </div>
+              <span class="chladni-range-labels"><small>Faible</small><small>Élevée</small></span>
+            </label>
+
+            <label class="chladni-setting chladni-symmetry-setting">
+              <span>Symétrie des quarts</span>
+              <input
+                type="checkbox"
+                role="switch"
+                [checked]="chladniSymmetryEnabled()"
+                [disabled]="chladniSettingsSaving()"
+                (change)="onChladniSymmetryChange($event)"
+                aria-label="Activer la symétrie sur les quatre quarts"
+              />
+            </label>
+            @if (chladniSettingsSaving()) {
+              <small class="chladni-saving" role="status">Enregistrement…</small>
+            }
+          }
+        </div>
       </div>
+      @if (visualizationError()) {
+        <p class="chladni-error" role="alert">{{ visualizationError() }}</p>
+      }
 
       <div class="fullscreen-content">
-        <h2 class="fullscreen-title" [class.marquee]="fullscreenTitleOverflow()"><span #fullscreenTitle>{{ player.currentTrack()?.title }}</span></h2>
-        <p class="fullscreen-subtitle" [class.marquee]="fullscreenSubtitleOverflow()"><span #fullscreenSubtitle>{{ player.currentTrack()?.originalName }}</span></p>
+        <h2 class="fullscreen-title" [class.marquee]="fullscreenTitleOverflow()"><span #fullscreenTitle>{{ player.currentAudioTrack()?.title }}</span></h2>
+        <p class="fullscreen-subtitle" [class.marquee]="fullscreenSubtitleOverflow()"><span #fullscreenSubtitle>{{ player.currentAudioTrack()?.originalName }}</span></p>
       </div>
 
       <div class="fullscreen-controls">
@@ -130,13 +292,13 @@
           <button type="button" class="player-button" (click)="toggleShuffle()" [class.active]="player.isShuffle()" aria-label="Lecture aléatoire">
             <i class="pi pi-sort-alt" aria-hidden="true"></i>
           </button>
-          <button type="button" class="player-button" (click)="previousTrack()" aria-label="Piste précédente">
+          <button type="button" class="player-button" (click)="previousAudioTrack()" aria-label="Piste précédente">
             <i class="pi pi-step-backward" aria-hidden="true"></i>
           </button>
           <button type="button" class="player-button primary" (click)="togglePlayback()" aria-label="Lecture ou pause">
             <i class="pi" [class.pi-play]="!player.isPlaying()" [class.pi-pause]="player.isPlaying()" aria-hidden="true"></i>
           </button>
-          <button type="button" class="player-button" (click)="nextTrack()" aria-label="Piste suivante">
+          <button type="button" class="player-button" (click)="nextAudioTrack()" aria-label="Piste suivante">
             <i class="pi pi-step-forward" aria-hidden="true"></i>
           </button>
           <button type="button" class="player-button" (click)="toggleLoop()" [class.active]="player.isLoop()" aria-label="Lecture en boucle">
@@ -144,20 +306,108 @@
           </button>
         </div>
 
-        <div class="volume-wrap fullscreen-volume">
-          <i class="pi pi-volume-up" aria-hidden="true"></i>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            [value]="player.volume()"
-            [style.--percent]="sliderPercent(player.volume(), 1) + '%'"
-            (input)="onVolumeChange($any($event.target).valueAsNumber)"
-            aria-label="Volume en plein écran"
-          />
-        </div>
+        @if (!isMobile()) {
+          <div class="volume-wrap fullscreen-volume">
+            <i class="pi pi-volume-up" aria-hidden="true"></i>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              [value]="player.volume()"
+              [style.--percent]="sliderPercent(player.volume(), 1) + '%'"
+              (input)="onVolumeChange($any($event.target).valueAsNumber)"
+              aria-label="Volume en plein écran"
+            />
+          </div>
+        }
       </div>
+
+      <section class="equalizer" aria-labelledby="equalizer-title">
+        <div class="equalizer-heading">
+          <button
+            type="button"
+            class="equalizer-toggle"
+            (click)="toggleEqualizer()"
+            [attr.aria-expanded]="equalizerOpen()"
+            aria-controls="equalizer-content"
+          >
+            <h3 id="equalizer-title">Égaliseur</h3>
+            <i
+              class="pi"
+              [class.pi-chevron-down]="!equalizerOpen()"
+              [class.pi-chevron-up]="equalizerOpen()"
+              aria-hidden="true"
+            ></i>
+          </button>
+          @if (equalizerOpen()) {
+            @if (eqSaving()) {
+              <small role="status">Enregistrement…</small>
+            } @else if (auth.currentUser()) {
+              <small>Réglages enregistrés sur votre profil</small>
+            } @else {
+              <small>Connectez-vous pour enregistrer vos réglages</small>
+            }
+          }
+        </div>
+
+        @if (equalizerOpen()) {
+          <div id="equalizer-content" class="equalizer-plot">
+          <svg
+            class="equalizer-curve"
+            viewBox="0 0 600 168"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Courbe de réponse de l’égaliseur"
+          >
+            <line x1="0" y1="12" x2="600" y2="12" />
+            <line x1="0" y1="48" x2="600" y2="48" />
+            <line class="zero-line" x1="0" y1="84" x2="600" y2="84" />
+            <line x1="0" y1="120" x2="600" y2="120" />
+            <line x1="0" y1="156" x2="600" y2="156" />
+            <path class="equalizer-curve-area" [attr.d]="eqCurveArea()" />
+            <path class="equalizer-curve-line" [attr.d]="eqCurvePath()" />
+          </svg>
+
+          <div class="equalizer-bands">
+            @for (frequency of player.eqFrequencies; track frequency; let index = $index) {
+              <label class="equalizer-band">
+                <span class="equalizer-frequency">{{ formatEqFrequency(frequency) }} Hz</span>
+                <span class="equalizer-slider">
+                  <input
+                    type="range"
+                    min="-12"
+                    max="12"
+                    step="0.1"
+                    [value]="player.eqGains()[index]"
+                    (input)="onEqGainInput(index, $event)"
+                    (change)="saveEqGains()"
+                    (dblclick)="resetEqBand(index)"
+                    [attr.aria-label]="'Gain EQ ' + formatEqFrequency(frequency) + ' Hz'"
+                    title="Double-cliquer pour réinitialiser à 0 dB"
+                  />
+                </span>
+                <span class="equalizer-gain">
+                  <input
+                    type="number"
+                    min="-12"
+                    max="12"
+                    step="0.1"
+                    [value]="formatEqGain(player.eqGains()[index])"
+                    (change)="onEqGainManualChange(index, $event)"
+                    [attr.aria-label]="'Saisir le gain EQ ' + formatEqFrequency(frequency) + ' Hz'"
+                  />
+                  <span>dB</span>
+                </span>
+              </label>
+            }
+          </div>
+        </div>
+        @if (eqError()) {
+          <p class="equalizer-error" role="alert">{{ eqError() }}</p>
+        }
+        }
+      </section>
     </div>
   </div>
 }
